@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        logEvent("Permission result: fine=\${grants[Manifest.permission.ACCESS_FINE_LOCATION]}, coarse=\${grants[Manifest.permission.ACCESS_COARSE_LOCATION]}")
+        logEvent("Permission result: fine=${grants[Manifest.permission.ACCESS_FINE_LOCATION]}, coarse=${grants[Manifest.permission.ACCESS_COARSE_LOCATION]}")
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         ) beginLocationUpdates() else logEvent("ERROR: Location permission denied")
@@ -64,8 +64,8 @@ class MainActivity : ComponentActivity(), LocationListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
-        logEvent("App started; device=\${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}; Android SDK=\${android.os.Build.VERSION.SDK_INT}")
-        logEvent("Location permission: fine=\${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=\${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
+        logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
+        logEvent("Location permission: fine=${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 background = Night, surface = Panel, primary = Green,
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val gps = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
-        val header = "PureSpeed diagnostic log\nDevice: \${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}\nAndroid SDK: \${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nGPS provider enabled: $gps\nTracking: $tracking\n"
+        val header = "PureSpeed diagnostic log\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nGPS provider enabled: $gps\nTracking: $tracking\n"
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("PureSpeed logs", header + "\n" + debugLogs.joinToString("\n")))
         Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
@@ -146,10 +146,10 @@ class MainActivity : ComponentActivity(), LocationListener {
             logEvent("GPS update request registered (1 second interval)")
         } catch (e: SecurityException) {
             tracking = false
-            logEvent("ERROR registering GPS updates: SecurityException: \${e.message}")
+            logEvent("ERROR registering GPS updates: SecurityException: ${e.message}")
         } catch (e: IllegalArgumentException) {
             tracking = false
-            logEvent("ERROR registering GPS updates: IllegalArgumentException: \${e.message}")
+            logEvent("ERROR registering GPS updates: IllegalArgumentException: ${e.message}")
         }
     }
 
@@ -191,9 +191,9 @@ class MainActivity : ComponentActivity(), LocationListener {
                 if (elapsedSeconds > 0.0) averageMps = (distanceMeters / elapsedSeconds).toFloat()
                 speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else (metres / seconds).toFloat()
                 if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
-                logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=\${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=\${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+                logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
             } else {
-                logEvent("Location #$locationCount NOT USED: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=\${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+                logEvent("Location #$locationCount NOT USED: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
             }
         } else {
             speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else 0f
@@ -287,7 +287,7 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
                 verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("DEBUG LOGS", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("\${logs.size} entries · stored on this device", color = Muted, fontSize = 12.sp)
+                    Text("${logs.size} entries · stored on this device", color = Muted, fontSize = 12.sp)
                 }
                 Text("BACK", modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
                     .clickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 10.dp),
