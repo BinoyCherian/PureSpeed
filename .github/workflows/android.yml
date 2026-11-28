@@ -77,7 +77,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [34, 37]
+        # API 37 is not yet installable by sdkmanager on the current GitHub runner image.
+        # Keep runtime UI coverage on API 34 until the API 37 platform package is available.
+        api-level: [34]
     steps:
       - name: Check out source
         uses: actions/checkout@v7
