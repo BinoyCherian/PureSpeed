@@ -236,23 +236,39 @@ class MainActivity : ComponentActivity(), LocationListener {
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
 
-        // Instantaneous speed is independent from distance-segment filtering.
-        val providerSpeed = if (location.hasSpeed()) {
+        val previous = lastLocation
+        val seconds = previous?.let {
+            (location.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000.0
+        }
+        val candidateSpeed = if (location.hasSpeed()) {
             TripMath.validSpeedMetersPerSecond(location.speed)
         } else null
+        val speedAccuracy = if (android.os.Build.VERSION.SDK_INT >= 26 && location.hasSpeedAccuracy()) {
+            location.speedAccuracyMetersPerSecond
+        } else null
+        val providerSpeed = candidateSpeed?.takeIf {
+            TripMath.isReliableSpeed(
+                speedMetersPerSecond = it,
+                speedAccuracyMetersPerSecond = speedAccuracy,
+                previousSpeedMetersPerSecond = speedMps.takeIf { previous != null && locationCount > 1 },
+                elapsedSeconds = seconds
+            )
+        }
+        if (candidateSpeed != null && providerSpeed == null) {
+            logEvent("Location #$locationCount speed rejected by plausibility/accuracy filter: speed=$rawSpeed; speedAccuracy=$speedAccuracy")
+        }
         if (providerSpeed != null) {
             speedMps = providerSpeed
             if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
         }
 
-        val previous = lastLocation
         if (previous == null) {
             logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
             lastLocation = location
             return
         }
 
-        val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
+        val seconds = seconds ?: 0.0
         val metres = previous.distanceTo(location)
         if (TripMath.isValidSegment(seconds, metres)) {
             distanceMeters += metres
@@ -260,9 +276,20 @@ class MainActivity : ComponentActivity(), LocationListener {
                 (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
             } ?: 0.0)
             averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
-            if (providerSpeed == null && seconds > 0) {
-                speedMps = (metres / seconds).toFloat().coerceAtLeast(0f)
-                if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+            if (providerSpeed == null && seconds > 0 && accuracyMeters != null && accuracyMeters!! <= 20f) {
+                val segmentSpeed = (metres / seconds).toFloat().coerceAtLeast(0f)
+                if (TripMath.isReliableSpeed(
+                        speedMetersPerSecond = segmentSpeed,
+                        speedAccuracyMetersPerSecond = null,
+                        previousSpeedMetersPerSecond = speedMps.takeIf { locationCount > 2 },
+                        elapsedSeconds = seconds
+                    )
+                ) {
+                    speedMps = segmentSpeed
+                    if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+                } else {
+                    logEvent("Location #$locationCount derived speed rejected as implausible: ${String.format(Locale.US, "%.1f km/h", segmentSpeed * 3.6f)}")
+                }
             }
             lastLocation = location
             logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
@@ -394,7 +421,14 @@ private fun SpeedometerScreen(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (gpsReady) Green else Color(0xFFE6B45C), fontSize = 10.sp)
-                Text(if (gpsReady) " GPS LOCKED  ·  $accuracy" else if (!gpsEnabled) " GPS DISABLED · ENABLE LOCATION" else " GPS SEARCHING", color = if (!gpsEnabled) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
+                val gpsMessage = when {
+                    !gpsEnabled -> " GPS DISABLED · ENABLE LOCATION"
+                    !tracking -> " GPS READY · PRESS START"
+                    gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " GPS LOCKED  ·  $accuracy"
+                    gpsReady -> " GPS WEAK SIGNAL  ·  $accuracy"
+                    else -> " GPS SEARCHING · TRY OPEN SKY"
+                }
+                Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
