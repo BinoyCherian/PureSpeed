@@ -31,7 +31,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.14.8'
+          gradle-version: '9.3.1'
       - name: Prepare optional Play upload signing key
         id: signing
         shell: bash
@@ -71,11 +71,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Use an API 34 AOSP emulator with enough CPU/RAM for Android's package manager
-  # and ddmlib device-property discovery on hosted GitHub runners.
   android-ui-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [34, 37]
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -87,13 +89,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.14.8'
-      - name: Run Android 14 emulator UI tests
+          gradle-version: '9.3.1'
+      - name: Run Android API ${{ matrix.api-level }} emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           target: default
           arch: x86_64
           profile: pixel_2
@@ -108,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: PureSpeed-android-test-reports
+          name: PureSpeed-android-api-${{ matrix.api-level }}-test-reports
           path: |
             app/build/reports/androidTests/connected/debug/
             app/build/outputs/androidTest-results/connected/debug/
