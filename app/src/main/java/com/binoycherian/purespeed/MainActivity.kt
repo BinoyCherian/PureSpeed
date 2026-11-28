@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                 speedMetersPerSecond = it,
                 speedAccuracyMetersPerSecond = speedAccuracy,
                 previousSpeedMetersPerSecond = speedMps.takeIf { previous != null && locationCount > 1 },
-                elapsedSeconds = seconds
+                elapsedSeconds = elapsedSeconds
             )
         }
         if (candidateSpeed != null && providerSpeed == null) {
