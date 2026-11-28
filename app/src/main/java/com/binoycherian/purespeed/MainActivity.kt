@@ -60,14 +60,26 @@ class MainActivity : ComponentActivity(), LocationListener {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         logEvent("Permission result: fine=${grants[Manifest.permission.ACCESS_FINE_LOCATION]}, coarse=${grants[Manifest.permission.ACCESS_COARSE_LOCATION]}")
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) beginLocationUpdates() else logEvent("ERROR: Location permission denied")
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            beginLocationUpdates()
+        } else {
+            wantsTracking = false
+            logEvent("ERROR: Precise location permission is required for GPS speed tracking")
+            Toast.makeText(this, "Allow precise location to use PureSpeed", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        savedInstanceState?.let { state ->
+            maxSpeedMps = state.getFloat(KEY_MAX_SPEED, 0f)
+            averageMps = state.getFloat(KEY_AVERAGE, 0f)
+            distanceMeters = state.getFloat(KEY_DISTANCE, 0f)
+            totalActiveSeconds = state.getDouble(KEY_ACTIVE_SECONDS, 0.0)
+            mph = state.getBoolean(KEY_MPH, false)
+            logEvent("Trip statistics restored after Activity recreation")
+        }
         logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
         logEvent("Location permission: fine=${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
         setContent {
@@ -124,15 +136,14 @@ class MainActivity : ComponentActivity(), LocationListener {
     private fun convert(value: Float): Int =
         (value * if (mph) 2.2369363f else 3.6f).roundToInt()
 
-    private fun hasLocationPermission(): Boolean =
-        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun hasFineLocationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun requestTracking() {
         logEvent("START pressed")
         wantsTracking = true
-        if (!hasLocationPermission()) {
-            logEvent("No location permission; requesting permission")
+        if (!hasFineLocationPermission()) {
+            logEvent("Precise location permission missing; requesting permission")
             permissionRequest.launch(arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -146,6 +157,17 @@ class MainActivity : ComponentActivity(), LocationListener {
             val gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
             gpsProviderEnabled = gpsEnabled
             logEvent("Starting location updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
+            if (!fine) {
+                tracking = false
+                wantsTracking = false
+                activeSessionStartedNanos = null
+                accuracyMeters = null
+                speedMps = 0f
+                lastLocation = null
+                logEvent("Precise location permission is required; approximate location is not sufficient")
+                Toast.makeText(this, "Allow precise location to use PureSpeed", Toast.LENGTH_LONG).show()
+                return
+            }
             if (!gpsEnabled) {
                 tracking = false
                 activeSessionStartedNanos = null
@@ -164,8 +186,10 @@ class MainActivity : ComponentActivity(), LocationListener {
             logEvent("GPS update request registered (1 second interval)")
         } catch (e: SecurityException) {
             tracking = false
+            wantsTracking = false
             activeSessionStartedNanos = null
             logEvent("ERROR registering GPS updates: SecurityException: ${e.message}")
+            Toast.makeText(this, "Location access is required to track speed", Toast.LENGTH_LONG).show()
         } catch (e: IllegalArgumentException) {
             tracking = false
             activeSessionStartedNanos = null
@@ -249,7 +273,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         logEvent("Provider enabled: $provider")
         if (provider == LocationManager.GPS_PROVIDER) {
             gpsProviderEnabled = true
-            if (wantsTracking && hasLocationPermission()) {
+            if (wantsTracking && hasFineLocationPermission()) {
                 logEvent("GPS enabled; resuming requested tracking")
                 beginLocationUpdates()
             }
@@ -265,6 +289,20 @@ class MainActivity : ComponentActivity(), LocationListener {
         if (totalActiveSeconds > 0.0) averageMps = (distanceMeters / totalActiveSeconds).toFloat()
         runCatching { locationManager.removeUpdates(this) }
         logEvent("WARNING: provider disabled: $provider; will resume if GPS is re-enabled")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::locationManager.isInitialized) return
+        val gpsEnabled = runCatching {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        }.getOrDefault(false)
+        gpsProviderEnabled = gpsEnabled
+        logEvent("Activity resumed; GPS provider enabled=$gpsEnabled; wantsTracking=$wantsTracking")
+        if (gpsEnabled && wantsTracking && hasFineLocationPermission() && !tracking) {
+            logEvent("Resuming requested GPS tracking after returning to app")
+            beginLocationUpdates()
+        }
     }
 
     override fun onStop() {
