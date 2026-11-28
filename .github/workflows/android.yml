@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pin to the stable hosted image: the newer ubuntu-latest image caused
+    # the Android emulator process to exit before ADB could see the device.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -32,6 +34,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 900
           script: gradle --no-daemon connectedDebugAndroidTest
       - name: Build debug APK and release bundle
         run: gradle --no-daemon assembleDebug bundleRelease
