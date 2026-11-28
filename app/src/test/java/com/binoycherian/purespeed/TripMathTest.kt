@@ -2,6 +2,7 @@ package com.binoycherian.purespeed
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,10 +20,10 @@ class TripMathTest {
     }
 
     @Test fun rejectsNonFiniteAndNegativeProviderSpeeds() {
-        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.NaN))
-        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.POSITIVE_INFINITY))
-        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.NEGATIVE_INFINITY))
-        assertEquals(null, TripMath.validSpeedMetersPerSecond(-0.1f))
+        assertNull(TripMath.validSpeedMetersPerSecond(Float.NaN))
+        assertNull(TripMath.validSpeedMetersPerSecond(Float.POSITIVE_INFINITY))
+        assertNull(TripMath.validSpeedMetersPerSecond(Float.NEGATIVE_INFINITY))
+        assertNull(TripMath.validSpeedMetersPerSecond(-0.1f))
         assertEquals(0f, TripMath.validSpeedMetersPerSecond(0f)!!, 0f)
         assertEquals(12.5f, TripMath.validSpeedMetersPerSecond(12.5f)!!, 0f)
     }
