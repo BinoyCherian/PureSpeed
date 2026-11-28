@@ -60,7 +60,7 @@ jobs:
           gradle-version: '8.11.1'
       # Android 16 (API 36) is the latest stable Android SDK. Android 17 (API 37)
       # is still a preview channel and is not reliably available on hosted runners.
-      - name: Run Android 16 emulator UI tests
+      - name: Run Android 15 emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
