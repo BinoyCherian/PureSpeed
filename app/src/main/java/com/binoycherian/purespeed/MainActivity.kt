@@ -226,7 +226,11 @@ class MainActivity : ComponentActivity(), LocationListener {
         val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
         val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s (%.1f km/h)", location.speed, location.speed * 3.6f) else "not provided"
         if (location.hasAccuracy() && location.accuracy > 50f) {
-            logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed")
+            // Drop the stale anchor too: the next good fix must start a fresh segment.
+            accuracyMeters = null
+            speedMps = 0f
+            lastLocation = null
+            logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed; waiting for a fresh accurate fix")
             return
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
@@ -259,9 +263,11 @@ class MainActivity : ComponentActivity(), LocationListener {
             lastLocation = location
             logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
         } else {
-            // Rebase after stale intervals; avoid accumulating across long gaps.
-            if (seconds > 15.0) lastLocation = location
-            logEvent("Location #$locationCount NOT USED for distance: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+            // Always re-anchor after a rejected segment (large jump, stale or invalid timestamp).
+            // Otherwise one bad fix can poison distance calculations for subsequent good fixes.
+            lastLocation = location
+            if (!location.hasSpeed()) speedMps = 0f
+            logEvent("Location #$locationCount NOT USED for distance; anchor refreshed: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
         }
     }
 
@@ -353,7 +359,8 @@ private fun SpeedometerScreen(
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -408,7 +415,7 @@ private fun SpeedometerScreen(
 @Composable
 private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
-        Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Column {
