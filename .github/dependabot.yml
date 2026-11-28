@@ -1,7 +1,6 @@
 version: 2
 updates:
-  # Toolchain versions (Android Gradle Plugin, Kotlin, Compose BOM and Gradle)
-  # are intentionally reviewed and updated together, not auto-PR'd individually.
+  # Keep GitHub Actions up to date automatically.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,3 +8,30 @@ updates:
       day: monday
       time: "07:00"
     open-pull-requests-limit: 5
+
+  # Update normal app and test libraries automatically. Keep the coupled
+  # Android/Kotlin/Gradle toolchain for coordinated manual upgrades.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:15"
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "com.android.application"
+        versions: ["*"]
+      - dependency-name: "com.android.library"
+        versions: ["*"]
+      - dependency-name: "org.jetbrains.kotlin.android"
+        versions: ["*"]
+      - dependency-name: "org.jetbrains.kotlin.jvm"
+        versions: ["*"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        versions: ["*"]
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+        versions: ["*"]
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: ["*"]
+      - dependency-name: "gradle"
+        versions: ["*"]
