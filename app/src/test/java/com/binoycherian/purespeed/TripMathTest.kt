@@ -28,6 +28,29 @@ class TripMathTest {
         assertEquals(12.5f, TripMath.validSpeedMetersPerSecond(12.5f)!!, 0f)
     }
 
+    @Test fun acceptsReliableGpsSpeedReadings() {
+        assertTrue(TripMath.isReliableSpeed(20f, 1f, 18f, 1.0))
+        assertTrue(TripMath.isReliableSpeed(0f, null, 0.5f, 1.0))
+        assertTrue(TripMath.isReliableSpeed(30f, null, null, null))
+    }
+
+    @Test fun rejectsGpsSpeedWithPoorOrInvalidAccuracy() {
+        assertFalse(TripMath.isReliableSpeed(20f, 5.1f, null, null))
+        assertFalse(TripMath.isReliableSpeed(20f, Float.NaN, null, null))
+        assertFalse(TripMath.isReliableSpeed(20f, -1f, null, null))
+    }
+
+    @Test fun rejectsImpossibleGpsSpeedAndSuddenSpikes() {
+        assertFalse(TripMath.isReliableSpeed(101f, null, null, null))
+        assertFalse(TripMath.isReliableSpeed(Float.NaN, null, null, null))
+        assertFalse(TripMath.isReliableSpeed(40f, null, 5f, 1.0))
+        assertFalse(TripMath.isReliableSpeed(20f, null, 5f, 0.1))
+    }
+
+    @Test fun acceptsPlausibleAccelerationOverLongerIntervals() {
+        assertTrue(TripMath.isReliableSpeed(35f, null, 10f, 3.0))
+    }
+
     @Test fun convertsNonFiniteDisplaySpeedToZero() {
         assertEquals(0, TripMath.toDisplaySpeed(Float.NaN, mph = false))
         assertEquals(0, TripMath.toDisplaySpeed(Float.POSITIVE_INFINITY, mph = true))
