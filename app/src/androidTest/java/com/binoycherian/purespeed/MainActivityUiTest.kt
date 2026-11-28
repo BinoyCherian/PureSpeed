@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import android.location.LocationManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -54,6 +55,21 @@ class MainActivityUiTest {
         composeRule.onNodeWithText("LOGS").performClick()
         composeRule.onNodeWithText("CLEAR LOGS").performClick()
         composeRule.onNodeWithText("Log cleared by user", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun gpsProviderCallbacksUpdateGpsStatus() {
+        composeRule.activityRule.scenario.onActivity {
+            it.onProviderDisabled(LocationManager.GPS_PROVIDER)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("GPS DISABLED · ENABLE LOCATION").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.onActivity {
+            it.onProviderEnabled(LocationManager.GPS_PROVIDER)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("GPS SEARCHING").assertIsDisplayed()
     }
 
     @Test
