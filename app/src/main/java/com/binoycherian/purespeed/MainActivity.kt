@@ -1,35 +1,25 @@
 package com.binoycherian.purespeed
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -54,42 +46,74 @@ class MainActivity : ComponentActivity(), LocationListener {
     private var accuracyMeters by mutableStateOf<Float?>(null)
     private var tracking by mutableStateOf(false)
     private var mph by mutableStateOf(false)
+    private var showLogs by mutableStateOf(false)
     private var lastLocation: Location? = null
     private var elapsedSeconds = 0.0
+    private var locationCount = 0
+    private val debugLogs = mutableStateListOf<String>()
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        logEvent("Permission result: fine=\${grants[Manifest.permission.ACCESS_FINE_LOCATION]}, coarse=\${grants[Manifest.permission.ACCESS_COARSE_LOCATION]}")
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) beginLocationUpdates()
+        ) beginLocationUpdates() else logEvent("ERROR: Location permission denied")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        logEvent("App started; device=\${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}; Android SDK=\${android.os.Build.VERSION.SDK_INT}")
+        logEvent("Location permission: fine=\${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=\${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
-                SpeedometerScreen(
-                    speed = convert(speedMps),
-                    maxSpeed = convert(maxSpeedMps),
-                    averageSpeed = convert(averageMps),
-                    distance = if (distanceMeters >= 1000f)
-                        String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f)
-                    else String.format(Locale.getDefault(), "%.0f m", distanceMeters),
-                    accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: "Waiting for GPS",
-                    unit = if (mph) "MPH" else "KM/H",
-                    tracking = tracking,
-                    gpsReady = accuracyMeters != null,
-                    onToggleUnit = { mph = !mph },
-                    onStartPause = { if (tracking) pauseTracking() else requestTracking() },
-                    onReset = { resetTrip() }
-                )
+                if (showLogs) {
+                    DebugLogScreen(
+                        logs = debugLogs,
+                        onBack = { showLogs = false },
+                        onCopy = { copyDebugLogs() },
+                        onClear = { debugLogs.clear(); logEvent("Log cleared by user") }
+                    )
+                } else {
+                    SpeedometerScreen(
+                        speed = convert(speedMps),
+                        maxSpeed = convert(maxSpeedMps),
+                        averageSpeed = convert(averageMps),
+                        distance = if (distanceMeters >= 1000f)
+                            String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f)
+                        else String.format(Locale.getDefault(), "%.0f m", distanceMeters),
+                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: "Waiting for GPS",
+                        unit = if (mph) "MPH" else "KM/H",
+                        tracking = tracking,
+                        gpsReady = accuracyMeters != null,
+                        onToggleUnit = { mph = !mph },
+                        onStartPause = { if (tracking) pauseTracking() else requestTracking() },
+                        onReset = { resetTrip() },
+                        onOpenLogs = { showLogs = true }
+                    )
+                }
             }
         }
+    }
+
+    private fun logEvent(message: String) {
+        val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+        debugLogs.add("[$timestamp] $message")
+        while (debugLogs.size > 400) debugLogs.removeAt(0)
+    }
+
+    private fun copyDebugLogs() {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val gps = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+        val header = "PureSpeed diagnostic log\nDevice: \${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}\nAndroid SDK: \${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nGPS provider enabled: $gps\nTracking: $tracking\n"
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("PureSpeed logs", header + "\n" + debugLogs.joinToString("\n")))
+        Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
     }
 
     private fun convert(value: Float): Int =
@@ -100,7 +124,9 @@ class MainActivity : ComponentActivity(), LocationListener {
         checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun requestTracking() {
+        logEvent("START pressed")
         if (!hasLocationPermission()) {
+            logEvent("No location permission; requesting permission")
             permissionRequest.launch(arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -110,17 +136,25 @@ class MainActivity : ComponentActivity(), LocationListener {
 
     private fun beginLocationUpdates() {
         try {
+            val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            logEvent("Starting GPS updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
             tracking = true
             lastLocation = null
+            locationCount = 0
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
-        } catch (_: SecurityException) {
+            logEvent("GPS update request registered (1 second interval)")
+        } catch (e: SecurityException) {
             tracking = false
-        } catch (_: IllegalArgumentException) {
+            logEvent("ERROR registering GPS updates: SecurityException: \${e.message}")
+        } catch (e: IllegalArgumentException) {
             tracking = false
+            logEvent("ERROR registering GPS updates: IllegalArgumentException: \${e.message}")
         }
     }
 
     private fun pauseTracking() {
+        logEvent("PAUSE pressed")
         tracking = false
         if (::locationManager.isInitialized) locationManager.removeUpdates(this)
         lastLocation = null
@@ -128,6 +162,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
 
     private fun resetTrip() {
+        logEvent("RESET pressed")
         pauseTracking()
         maxSpeedMps = 0f
         averageMps = 0f
@@ -137,7 +172,14 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        if (!tracking || (location.hasAccuracy() && location.accuracy > 50f)) return
+        if (!tracking) return
+        locationCount++
+        val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
+        val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s (%.1f km/h)", location.speed, location.speed * 3.6f) else "not provided"
+        if (location.hasAccuracy() && location.accuracy > 50f) {
+            logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed")
+            return
+        }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
         val previous = lastLocation
         if (previous != null) {
@@ -147,20 +189,28 @@ class MainActivity : ComponentActivity(), LocationListener {
                 distanceMeters += metres
                 elapsedSeconds += seconds
                 if (elapsedSeconds > 0.0) averageMps = (distanceMeters / elapsedSeconds).toFloat()
-                speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f)
-                    else (metres / seconds).toFloat()
+                speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else (metres / seconds).toFloat()
                 if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+                logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=\${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=\${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+            } else {
+                logEvent("Location #$locationCount NOT USED: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=\${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
             }
         } else {
             speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else 0f
+            logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
         }
         lastLocation = location
     }
 
     @Deprecated("Deprecated in Android API")
-    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-    override fun onProviderEnabled(provider: String) = Unit
-    override fun onProviderDisabled(provider: String) { accuracyMeters = null }
+    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
+        logEvent("Provider status: provider=$provider status=$status")
+    }
+    override fun onProviderEnabled(provider: String) { logEvent("Provider enabled: $provider") }
+    override fun onProviderDisabled(provider: String) {
+        accuracyMeters = null
+        logEvent("WARNING: provider disabled: $provider")
+    }
 
     override fun onDestroy() {
         if (::locationManager.isInitialized) locationManager.removeUpdates(this)
@@ -172,7 +222,8 @@ class MainActivity : ComponentActivity(), LocationListener {
 private fun SpeedometerScreen(
     speed: Int, maxSpeed: Int, averageSpeed: Int, distance: String,
     accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean,
-    onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit
+    onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
+    onOpenLogs: () -> Unit
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
@@ -188,19 +239,19 @@ private fun SpeedometerScreen(
                     Text("PURE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                     Text("SPEED", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 }
-                Text(
-                    unit,
-                    modifier = Modifier.background(Panel, RoundedCornerShape(30.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("LOGS", modifier = Modifier.background(Panel, RoundedCornerShape(30.dp))
+                        .clickable(onClick = onOpenLogs).padding(horizontal = 14.dp, vertical = 10.dp),
+                        color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(unit, modifier = Modifier.background(Panel, RoundedCornerShape(30.dp))
                         .clickable(onClick = onToggleUnit).padding(horizontal = 16.dp, vertical = 10.dp),
-                    color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp
-                )
+                        color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
             }
             Spacer(Modifier.weight(1f))
             Text("CURRENT SPEED", color = Muted, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
-            Text(
-                speed.toString(), color = Color.White, fontSize = 104.sp,
-                lineHeight = 112.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center
-            )
+            Text(speed.toString(), color = Color.White, fontSize = 104.sp, lineHeight = 112.sp,
+                fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
             Text(unit, color = Green, fontSize = 15.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,29 +266,57 @@ private fun SpeedometerScreen(
             Spacer(Modifier.height(12.dp))
             MetricCard("TRIP DISTANCE", distance, Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = onStartPause, modifier = Modifier.fillMaxWidth().height(58.dp),
+            Button(onClick = onStartPause, modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
-            ) {
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
                 Text(if (tracking) "PAUSE" else "START", fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                "RESET TRIP", modifier = Modifier.clickable(onClick = onReset).padding(12.dp),
-                color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium
-            )
+            Text("RESET TRIP", modifier = Modifier.clickable(onClick = onReset).padding(12.dp),
+                color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
+private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("DEBUG LOGS", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("\${logs.size} entries · stored on this device", color = Muted, fontSize = 12.sp)
+                }
+                Text("BACK", modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
+                    .clickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 10.dp),
+                    color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
+                Text("COPY LOGS", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("CLEAR LOGS", modifier = Modifier.align(Alignment.End).clickable(onClick = onClear).padding(8.dp),
+                color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+            Spacer(Modifier.height(8.dp))
+            Column(modifier = Modifier.fillMaxSize().background(Panel, RoundedCornerShape(14.dp))
+                .padding(12.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (logs.isEmpty()) Text("No events recorded yet. Return to the speedometer and press START.", color = Muted, fontSize = 13.sp)
+                else logs.forEach { Text(it, color = Color(0xFFD5E2D9), fontSize = 11.sp, lineHeight = 16.sp) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 17.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
+    Column(modifier = modifier.background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 17.dp),
+        horizontalAlignment = Alignment.Start) {
         Text(label, color = Muted, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
         Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
