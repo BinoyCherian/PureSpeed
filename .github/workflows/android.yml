@@ -42,8 +42,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Ubuntu 22.04 avoids a known emulator-runner hang seen on newer hosted images.
   android-ui-tests:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Check out source
