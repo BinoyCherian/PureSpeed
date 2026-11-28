@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
+                BackHandler(enabled = showLogs) { showLogs = false }
                 if (showLogs) {
                     DebugLogScreen(
                         logs = debugLogs,
@@ -337,7 +339,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
 
     override fun onDestroy() {
-        if (::locationManager.isInitialized) locationManager.removeUpdates(this)
+        if (::locationManager.isInitialized) runCatching { locationManager.removeUpdates(this) }
         super.onDestroy()
     }
 
