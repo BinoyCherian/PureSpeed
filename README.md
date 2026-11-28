@@ -37,7 +37,11 @@ You can build a test APK directly from this repository—Android Studio is not r
 2. Open the APK and, if prompted, allow your file manager or browser to install unknown apps.
 3. Complete installation and grant location permission when prompted.
 
-This workflow produces a **debug APK for personal testing**. It is not a signed Play Store release.
+This workflow produces a **debug APK for personal testing** and an **unsigned release Android App Bundle (AAB)**. The AAB is a build check, not ready to upload as-is: configure a private upload key / signing in your release process and use Play App Signing.
+
+## Google Play preparation
+
+New apps and app updates submitted to Google Play from 31 August 2026 must target API 36 or higher. Pure Speed now targets API 36 while retaining API 26 as its minimum. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and create a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
 
 ## Build locally
 
@@ -52,7 +56,7 @@ app/build/outputs/apk/debug/app-debug.apk
 - Native Android app
 - Kotlin and Jetpack Compose
 - Minimum Android version: Android 8.0 (API 26)
-- Target Android version: API 35
+- Target Android version: API 36 (Android 16)
 - GPS location via Android location services
 
 ## Repository
