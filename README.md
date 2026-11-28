@@ -43,6 +43,12 @@ This workflow produces a **debug APK for personal testing** and an **unsigned re
 
 New apps and app updates submitted to Google Play from 31 August 2026 must target API 36 or higher. Pure Speed now targets API 36 while retaining API 26 as its minimum. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and create a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
 
+## Automated tests
+
+The `testDebugUnitTest` task runs local JVM tests for speed-unit conversion, GPS segment acceptance/rejection (including invalid values and boundary conditions), and average-speed calculations. GitHub Actions runs these tests before building the APK and release AAB.
+
+The current unit tests do not simulate Android location-provider callbacks, permission dialogs, lifecycle transitions, Compose UI interactions, or real GPS hardware. Those still require Android instrumentation tests and manual testing on physical devices across supported Android versions.
+
 ## Build locally
 
 Open the project in Android Studio, allow Gradle to sync, then select **Build > Build Bundle(s) / APK(s) > Build APK(s)**. The generated debug APK is normally located at:
