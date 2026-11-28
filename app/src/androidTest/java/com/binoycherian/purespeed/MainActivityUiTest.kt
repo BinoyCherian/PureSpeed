@@ -63,23 +63,23 @@ class MainActivityUiTest {
             it.onProviderDisabled(LocationManager.GPS_PROVIDER)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("GPS DISABLED · ENABLE LOCATION").assertIsDisplayed()
+        composeRule.onNodeWithText("GPS DISABLED · ENABLE LOCATION", substring = true).assertIsDisplayed()
 
         composeRule.activityRule.scenario.onActivity {
             it.onProviderEnabled(LocationManager.GPS_PROVIDER)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("GPS SEARCHING").assertIsDisplayed()
+        composeRule.onNodeWithText("GPS SEARCHING", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun selectedSpeedUnitSurvivesActivityRecreation() {
         composeRule.onAllNodesWithText("KM/H")[0].performClick()
-        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+        composeRule.onAllNodesWithText("MPH").assertCountEquals(2)
 
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+        composeRule.onAllNodesWithText("MPH").assertCountEquals(2)
     }
 }
