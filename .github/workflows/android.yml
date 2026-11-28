@@ -25,6 +25,14 @@ jobs:
           gradle-version: '8.11.1'
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
+      - name: Run Android emulator UI tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle --no-daemon connectedDebugAndroidTest
       - name: Build debug APK and release bundle
         run: gradle --no-daemon assembleDebug bundleRelease
       - name: Upload debug APK
