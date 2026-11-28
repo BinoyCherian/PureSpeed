@@ -1,0 +1,68 @@
+package com.binoycherian.purespeed
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MainActivityUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun mainScreenShowsCoreSpeedometerControls() {
+        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+        composeRule.onNodeWithText("START").assertIsDisplayed()
+        composeRule.onNodeWithText("RESET TRIP").assertIsDisplayed()
+        composeRule.onNodeWithText("TRIP DISTANCE").assertIsDisplayed()
+    }
+
+    @Test
+    fun unitToggleSwitchesBetweenKilometersAndMiles() {
+        composeRule.onAllNodesWithText("KM/H")[0].performClick()
+        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+
+        composeRule.onAllNodesWithText("MPH")[0].performClick()
+        composeRule.onNodeWithText("KM/H").assertIsDisplayed()
+    }
+
+    @Test
+    fun resetKeepsTripStatisticsAtZeroWhenAlreadyIdle() {
+        composeRule.onNodeWithText("RESET TRIP").performClick()
+        composeRule.onNodeWithText("0 m").assertIsDisplayed()
+        composeRule.onNodeWithText("0 KM/H").assertIsDisplayed()
+    }
+
+    @Test
+    fun debugLogsCanBeOpenedAndClosed() {
+        composeRule.onNodeWithText("LOGS").performClick()
+        composeRule.onNodeWithText("DEBUG LOGS").assertIsDisplayed()
+
+        composeRule.onNodeWithText("BACK").performClick()
+        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+    }
+
+    @Test
+    fun clearingLogsRecordsTheClearAction() {
+        composeRule.onNodeWithText("LOGS").performClick()
+        composeRule.onNodeWithText("CLEAR LOGS").performClick()
+        composeRule.onNodeWithText("Log cleared by user").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedSpeedUnitSurvivesActivityRecreation() {
+        composeRule.onAllNodesWithText("KM/H")[0].performClick()
+        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+    }
+}
