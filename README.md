@@ -13,16 +13,15 @@
 
 ## Privacy
 
-- Location access is used to calculate live speed and trip statistics.
+- Location access is used to calculate live speed and trip statistics on your device.
 - The app does not declare the Internet permission.
 - Location data is not uploaded or transmitted.
 - No advertising, analytics, tracking SDKs, or user accounts.
+- Diagnostic logs are limited to 400 entries in memory and are only copied when you explicitly choose Copy Logs.
 
 The app needs location permission while you use GPS features. For reliable readings, use it outdoors with a clear view of the sky. GPS speed and accuracy can vary with reception and device conditions.
 
 ## Build the APK with GitHub Actions
-
-You can build a test APK directly from this repository—Android Studio is not required.
 
 1. Open the repository's [Actions page](https://github.com/BinoyCherian/PureSpeed/actions).
 2. Select **Build Pure Speed APK**.
@@ -31,31 +30,36 @@ You can build a test APK directly from this repository—Android Studio is not r
 5. Open the completed run and download the **PureSpeed-debug-apk** artifact.
 6. Extract the downloaded ZIP. The APK is `app-debug.apk`.
 
-### Install on your Android phone
+This workflow also builds a release Android App Bundle (AAB). Until release-signing secrets are configured, the AAB is explicitly labelled **unsigned** and is not ready for Play Console upload.
 
-1. Transfer or download `app-debug.apk` to your phone.
-2. Open the APK and, if prompted, allow your file manager or browser to install unknown apps.
-3. Complete installation and grant location permission when prompted.
+## Play release signing
 
-This workflow produces a **debug APK for personal testing** and an **unsigned release Android App Bundle (AAB)**. The AAB is a build check, not ready to upload as-is: configure a private upload key / signing in your release process and use Play App Signing.
+The release build is ready to use a dedicated Play upload keystore supplied through GitHub Actions secrets. Never commit the keystore or put its passwords in source code.
+
+Configure all four repository secrets together under **Settings → Secrets and variables → Actions**:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded upload keystore file.
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password.
+- `ANDROID_KEY_ALIAS`: key alias.
+- `ANDROID_KEY_PASSWORD`: key password.
+
+When all four secrets are present, GitHub Actions signs the release AAB. If none are present, CI continues to build an unsigned AAB for verification. A partial set of signing secrets fails clearly rather than silently producing a misleading release.
+
+For a new Google Play app, use Play App Signing and register the upload certificate with Play Console. Keep a secure offline backup of the upload keystore and its passwords. Do not reuse the debug signing key as the Play upload key.
+
+## Privacy policy
+
+The draft privacy policy is in [docs/privacy-policy.md](docs/privacy-policy.md). Before submitting the app, publish it at a publicly accessible HTTPS URL and enter that URL in Play Console. Review the policy and Play Console Data safety answers against the final app behaviour.
 
 ## Google Play preparation
 
-New apps and app updates submitted to Google Play from 31 August 2026 must target API 36 or higher. Pure Speed now targets API 36 while retaining API 26 as its minimum. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and create a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
+Pure Speed targets API 36 and supports Android API 26 and later. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and upload a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
 
 ## Automated tests
 
 The `testDebugUnitTest` task runs local JVM tests for speed-unit conversion, GPS segment acceptance/rejection (including invalid values and boundary conditions), and average-speed calculations. GitHub Actions runs these tests before building the APK and release AAB.
 
-Android instrumentation tests run on an Android 16 (API 36) emulator in GitHub Actions. The UI-test job runs independently from APK/AAB packaging, so a UI-test failure is visible without preventing the debug APK and release bundle from being produced. Android 17 (API 37) is currently in the preview channel; validate it separately when a stable emulator image is available. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not yet automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
-
-## Build locally
-
-Open the project in Android Studio, allow Gradle to sync, then select **Build > Build Bundle(s) / APK(s) > Build APK(s)**. The generated debug APK is normally located at:
-
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
+Android instrumentation tests run on an Android 14 (API 34) emulator in GitHub Actions. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
 
 ## Project details
 
