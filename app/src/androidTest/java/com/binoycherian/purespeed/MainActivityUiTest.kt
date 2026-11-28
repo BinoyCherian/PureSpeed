@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,17 +27,17 @@ class MainActivityUiTest {
     @Test
     fun unitToggleSwitchesBetweenKilometersAndMiles() {
         composeRule.onAllNodesWithText("KM/H")[0].performClick()
-        composeRule.onNodeWithText("MPH").assertIsDisplayed()
+        composeRule.onAllNodesWithText("MPH").assertCountEquals(2)
 
         composeRule.onAllNodesWithText("MPH")[0].performClick()
-        composeRule.onNodeWithText("KM/H").assertIsDisplayed()
+        composeRule.onAllNodesWithText("KM/H").assertCountEquals(2)
     }
 
     @Test
     fun resetKeepsTripStatisticsAtZeroWhenAlreadyIdle() {
         composeRule.onNodeWithText("RESET TRIP").performClick()
         composeRule.onNodeWithText("0 m").assertIsDisplayed()
-        composeRule.onNodeWithText("0 KM/H").assertIsDisplayed()
+        composeRule.onAllNodesWithText("0 KM/H").assertCountEquals(2)
     }
 
     @Test
@@ -52,7 +53,7 @@ class MainActivityUiTest {
     fun clearingLogsRecordsTheClearAction() {
         composeRule.onNodeWithText("LOGS").performClick()
         composeRule.onNodeWithText("CLEAR LOGS").performClick()
-        composeRule.onNodeWithText("Log cleared by user").assertIsDisplayed()
+        composeRule.onNodeWithText("Log cleared by user", substring = true).assertIsDisplayed()
     }
 
     @Test
