@@ -7,17 +7,15 @@ updates:
       day: monday
       time: "07:00"
     open-pull-requests-limit: 5
-    groups:
-      android-and-kotlin:
-        patterns:
-          - "com.android.tools.build:*"
-          - "org.jetbrains.kotlin:*"
-          - "androidx.*"
-          - "com.android.*"
-      test-dependencies:
-        patterns:
-          - "junit:*"
-          - "androidx.test:*"
+    # Keep Android/Kotlin toolchain changes isolated and conservative. Kotlin
+    # plugin minor releases can require a newer Gradle version and compiler DSL.
+    ignore:
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.android"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
