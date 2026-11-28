@@ -14,6 +14,10 @@ internal object TripMath {
         return if (converted.isFinite()) converted.roundToInt() else 0
     }
 
+    /** Returns null for invalid provider speed values instead of poisoning trip statistics. */
+    fun validSpeedMetersPerSecond(speed: Float): Float? =
+        speed.takeIf { it.isFinite() && it >= 0f }
+
     fun isValidSegment(seconds: Double, meters: Float): Boolean =
         seconds.isFinite() && meters.isFinite() &&
             seconds in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS &&
@@ -23,6 +27,7 @@ internal object TripMath {
         if (!distanceMeters.isFinite() || distanceMeters <= 0f ||
             !activeSeconds.isFinite() || activeSeconds <= 0.0
         ) return 0f
-        return (distanceMeters / activeSeconds).toFloat()
+        val result = (distanceMeters / activeSeconds).toFloat()
+        return result.takeIf { it.isFinite() } ?: 0f
     }
 }
