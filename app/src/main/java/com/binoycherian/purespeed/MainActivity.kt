@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,7 +50,9 @@ class MainActivity : ComponentActivity(), LocationListener {
     private var mph by mutableStateOf(false)
     private var showLogs by mutableStateOf(false)
     private var lastLocation: Location? = null
-    private var elapsedSeconds = 0.0
+    private var totalActiveSeconds = 0.0
+    private var activeSessionStartedNanos: Long? = null
+    private var wantsTracking = false
     private var locationCount = 0
     private val debugLogs = mutableStateListOf<String>()
 
@@ -127,6 +130,7 @@ class MainActivity : ComponentActivity(), LocationListener {
 
     private fun requestTracking() {
         logEvent("START pressed")
+        wantsTracking = true
         if (!hasLocationPermission()) {
             logEvent("No location permission; requesting permission")
             permissionRequest.launch(arrayOf(
@@ -144,22 +148,27 @@ class MainActivity : ComponentActivity(), LocationListener {
             logEvent("Starting location updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
             if (!gpsEnabled) {
                 tracking = false
+                activeSessionStartedNanos = null
                 accuracyMeters = null
                 speedMps = 0f
                 lastLocation = null
                 logEvent("GPS is disabled in Android Location settings; tracking not started")
                 return
             }
+            if (tracking) locationManager.removeUpdates(this)
             tracking = true
+            if (activeSessionStartedNanos == null) activeSessionStartedNanos = SystemClock.elapsedRealtimeNanos()
             lastLocation = null
             locationCount = 0
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
             logEvent("GPS update request registered (1 second interval)")
         } catch (e: SecurityException) {
             tracking = false
+            activeSessionStartedNanos = null
             logEvent("ERROR registering GPS updates: SecurityException: ${e.message}")
         } catch (e: IllegalArgumentException) {
             tracking = false
+            activeSessionStartedNanos = null
             logEvent("ERROR registering GPS updates: IllegalArgumentException: ${e.message}")
         }
     }
@@ -167,6 +176,10 @@ class MainActivity : ComponentActivity(), LocationListener {
     private fun pauseTracking() {
         logEvent("PAUSE pressed")
         tracking = false
+        wantsTracking = false
+        activeSessionStartedNanos?.let { start -> totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9 }
+        activeSessionStartedNanos = null
+        if (totalActiveSeconds > 0.0) averageMps = (distanceMeters / totalActiveSeconds).toFloat()
         if (::locationManager.isInitialized) locationManager.removeUpdates(this)
         lastLocation = null
         speedMps = 0f
@@ -179,7 +192,8 @@ class MainActivity : ComponentActivity(), LocationListener {
         averageMps = 0f
         distanceMeters = 0f
         accuracyMeters = null
-        elapsedSeconds = 0.0
+        totalActiveSeconds = 0.0
+        activeSessionStartedNanos = null
     }
 
     override fun onLocationChanged(location: Location) {
@@ -192,25 +206,39 @@ class MainActivity : ComponentActivity(), LocationListener {
             return
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
-        val previous = lastLocation
-        if (previous != null) {
-            val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
-            val metres = previous.distanceTo(location)
-            if (seconds in 0.2..15.0 && metres < 300f) {
-                distanceMeters += metres
-                elapsedSeconds += seconds
-                if (elapsedSeconds > 0.0) averageMps = (distanceMeters / elapsedSeconds).toFloat()
-                speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else (metres / seconds).toFloat()
-                if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
-                logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
-            } else {
-                logEvent("Location #$locationCount NOT USED: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
-            }
-        } else {
-            speedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else 0f
-            logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
+
+        // Instantaneous speed is independent from distance-segment filtering.
+        if (location.hasSpeed() && location.speed >= 0f) {
+            speedMps = location.speed
+            if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
         }
-        lastLocation = location
+
+        val previous = lastLocation
+        if (previous == null) {
+            logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
+            lastLocation = location
+            return
+        }
+
+        val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
+        val metres = previous.distanceTo(location)
+        if (seconds in 0.2..15.0 && metres < 300f) {
+            distanceMeters += metres
+            val activeSeconds = totalActiveSeconds + (activeSessionStartedNanos?.let {
+                (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
+            } ?: 0.0)
+            if (activeSeconds > 0.0) averageMps = (distanceMeters / activeSeconds).toFloat()
+            if (!location.hasSpeed() && seconds > 0) {
+                speedMps = (metres / seconds).toFloat().coerceAtLeast(0f)
+                if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+            }
+            lastLocation = location
+            logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+        } else {
+            // Rebase after stale intervals; avoid accumulating across long gaps.
+            if (seconds > 15.0) lastLocation = location
+            logEvent("Location #$locationCount NOT USED for distance: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+        }
     }
 
     @Deprecated("Deprecated in Android API")
@@ -219,21 +247,33 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
     override fun onProviderEnabled(provider: String) {
         logEvent("Provider enabled: $provider")
-        if (provider == LocationManager.GPS_PROVIDER) gpsProviderEnabled = true
+        if (provider == LocationManager.GPS_PROVIDER) {
+            gpsProviderEnabled = true
+            if (wantsTracking && hasLocationPermission()) {
+                logEvent("GPS enabled; resuming requested tracking")
+                beginLocationUpdates()
+            }
+        }
     }
     override fun onProviderDisabled(provider: String) {
         accuracyMeters = null
         gpsProviderEnabled = false
         speedMps = 0f
         tracking = false
+        activeSessionStartedNanos?.let { totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - it) / 1e9 }
+        activeSessionStartedNanos = null
+        if (totalActiveSeconds > 0.0) averageMps = (distanceMeters / totalActiveSeconds).toFloat()
         runCatching { locationManager.removeUpdates(this) }
-        logEvent("WARNING: provider disabled: $provider; tracking stopped")
+        logEvent("WARNING: provider disabled: $provider; will resume if GPS is re-enabled")
     }
 
     override fun onStop() {
         if (::locationManager.isInitialized && tracking) {
             logEvent("App backgrounded; tracking stopped for privacy/battery")
             tracking = false
+            wantsTracking = false
+            activeSessionStartedNanos?.let { totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - it) / 1e9 }
+            activeSessionStartedNanos = null
             speedMps = 0f
             lastLocation = null
             runCatching { locationManager.removeUpdates(this) }
@@ -241,9 +281,28 @@ class MainActivity : ComponentActivity(), LocationListener {
         super.onStop()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putFloat(KEY_MAX_SPEED, maxSpeedMps)
+        outState.putFloat(KEY_AVERAGE, averageMps)
+        outState.putFloat(KEY_DISTANCE, distanceMeters)
+        outState.putDouble(KEY_ACTIVE_SECONDS, totalActiveSeconds + (activeSessionStartedNanos?.let {
+            (SystemClock.elapsedRealtimeNanos() - it) / 1e9
+        } ?: 0.0))
+        outState.putBoolean(KEY_MPH, mph)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
         if (::locationManager.isInitialized) locationManager.removeUpdates(this)
         super.onDestroy()
+    }
+
+    companion object {
+        private const val KEY_MAX_SPEED = "trip_max_speed"
+        private const val KEY_AVERAGE = "trip_average"
+        private const val KEY_DISTANCE = "trip_distance"
+        private const val KEY_ACTIVE_SECONDS = "trip_active_seconds"
+        private const val KEY_MPH = "speed_unit_mph"
     }
 }
 
