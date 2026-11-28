@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     private var averageMps by mutableStateOf(0f)
     private var distanceMeters by mutableStateOf(0f)
     private var accuracyMeters by mutableStateOf<Float?>(null)
+    private var gpsProviderEnabled by mutableStateOf(false)
     private var tracking by mutableStateOf(false)
     private var mph by mutableStateOf(false)
     private var showLogs by mutableStateOf(false)
@@ -86,10 +87,11 @@ class MainActivity : ComponentActivity(), LocationListener {
                         distance = if (distanceMeters >= 1000f)
                             String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f)
                         else String.format(Locale.getDefault(), "%.0f m", distanceMeters),
-                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: "Waiting for GPS",
+                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: if (!gpsProviderEnabled) "GPS disabled" else "Waiting for GPS",
                         unit = if (mph) "MPH" else "KM/H",
                         tracking = tracking,
                         gpsReady = accuracyMeters != null,
+                        gpsEnabled = gpsProviderEnabled,
                         onToggleUnit = { mph = !mph },
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
                         onReset = { resetTrip() },
@@ -138,7 +140,16 @@ class MainActivity : ComponentActivity(), LocationListener {
         try {
             val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-            logEvent("Starting GPS updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
+            gpsProviderEnabled = gpsEnabled
+            logEvent("Starting location updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
+            if (!gpsEnabled) {
+                tracking = false
+                accuracyMeters = null
+                speedMps = 0f
+                lastLocation = null
+                logEvent("GPS is disabled in Android Location settings; tracking not started")
+                return
+            }
             tracking = true
             lastLocation = null
             locationCount = 0
@@ -206,10 +217,28 @@ class MainActivity : ComponentActivity(), LocationListener {
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
         logEvent("Provider status: provider=$provider status=$status")
     }
-    override fun onProviderEnabled(provider: String) { logEvent("Provider enabled: $provider") }
+    override fun onProviderEnabled(provider: String) {
+        logEvent("Provider enabled: $provider")
+        if (provider == LocationManager.GPS_PROVIDER) gpsProviderEnabled = true
+    }
     override fun onProviderDisabled(provider: String) {
         accuracyMeters = null
-        logEvent("WARNING: provider disabled: $provider")
+        gpsProviderEnabled = false
+        speedMps = 0f
+        tracking = false
+        runCatching { locationManager.removeUpdates(this) }
+        logEvent("WARNING: provider disabled: $provider; tracking stopped")
+    }
+
+    override fun onStop() {
+        if (::locationManager.isInitialized && tracking) {
+            logEvent("App backgrounded; tracking stopped for privacy/battery")
+            tracking = false
+            speedMps = 0f
+            lastLocation = null
+            runCatching { locationManager.removeUpdates(this) }
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -221,7 +250,7 @@ class MainActivity : ComponentActivity(), LocationListener {
 @Composable
 private fun SpeedometerScreen(
     speed: Int, maxSpeed: Int, averageSpeed: Int, distance: String,
-    accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean,
+    accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
     onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
     onOpenLogs: () -> Unit
 ) {
@@ -256,7 +285,7 @@ private fun SpeedometerScreen(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (gpsReady) Green else Color(0xFFE6B45C), fontSize = 10.sp)
-                Text(if (gpsReady) " GPS LOCKED  ·  $accuracy" else " GPS SEARCHING", color = Muted, fontSize = 12.sp)
+                Text(if (gpsReady) " GPS LOCKED  ·  $accuracy" else if (!gpsEnabled) " GPS DISABLED · ENABLE LOCATION" else " GPS SEARCHING", color = if (!gpsEnabled) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
