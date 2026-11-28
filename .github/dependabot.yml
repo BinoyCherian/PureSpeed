@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    open-pull-requests-limit: 5
+    groups:
+      android-and-kotlin:
+        patterns:
+          - "com.android.tools.build:*"
+          - "org.jetbrains.kotlin:*"
+          - "androidx.*"
+          - "com.android.*"
+      test-dependencies:
+        patterns:
+          - "junit:*"
+          - "androidx.test:*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    open-pull-requests-limit: 5
