@@ -1,28 +1,60 @@
 # Pure Speed
 
-Minimal, offline Android GPS speedometer. No ads, analytics, tracking SDK, internet permission, or account.
+**Pure Speed** is a lightweight, offline GPS speedometer for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
 
 ## Features
-- Large live GPS speed readout (KM/H / MPH)
-- Trip max and average speed
-- Trip distance
+
+- Live GPS speed in **km/h** or **mph**
+- Trip **maximum speed** and **average speed**
+- Trip **distance**
 - GPS accuracy indicator
-- Reset trip / pause GPS
-- Minimal dark dashboard UI
-
-## Build
-Open this folder in Android Studio (Hedgehog or newer), let Gradle sync, then Build > Build APK(s).
-
-A local Android SDK/Gradle installation is required. This project was generated in an environment without Android SDK or Gradle, so an APK could not be compiled or device-tested here.
+- Start, pause, and reset trip controls
+- Clean, dark interface with green accents
 
 ## Privacy
-Location permission is used for live speed and trip metrics only. No Internet permission is declared. Location data is not stored or transmitted.
 
-## Build an APK in GitHub Actions (no Android Studio needed)
-1. Create a new GitHub repository and upload the contents of this `PureSpeed` folder.
-2. Open the repository's **Actions** tab and select **Build Pure Speed APK**.
-3. Choose **Run workflow** (or push to `main`/`master`) and wait for the build to finish.
-4. Open the completed workflow run. Under **Artifacts**, download `PureSpeed-debug-apk`.
-5. Extract the ZIP and install `app-debug.apk` on your Android phone. Android may ask you to allow installation from the app you used to open the APK.
+- Location access is used to calculate live speed and trip statistics.
+- The app does not declare the Internet permission.
+- Location data is not uploaded or transmitted.
+- No advertising, analytics, tracking SDKs, or user accounts.
 
-The workflow builds a debug APK for testing. It is not a Play Store release build.
+The app needs location permission while you use GPS features. For reliable readings, use it outdoors with a clear view of the sky. GPS speed and accuracy can vary with reception and device conditions.
+
+## Build the APK with GitHub Actions
+
+You can build a test APK directly from this repository—Android Studio is not required.
+
+1. Open the repository's [Actions page](https://github.com/BinoyCherian/PureSpeed/actions).
+2. Select **Build Pure Speed APK**.
+3. Choose **Run workflow**, select the `main` branch, and start the workflow.
+4. Wait for the run to complete successfully.
+5. Open the completed run and download the **PureSpeed-debug-apk** artifact.
+6. Extract the downloaded ZIP. The APK is `app-debug.apk`.
+
+### Install on your Android phone
+
+1. Transfer or download `app-debug.apk` to your phone.
+2. Open the APK and, if prompted, allow your file manager or browser to install unknown apps.
+3. Complete installation and grant location permission when prompted.
+
+This workflow produces a **debug APK for personal testing**. It is not a signed Play Store release.
+
+## Build locally
+
+Open the project in Android Studio, allow Gradle to sync, then select **Build > Build Bundle(s) / APK(s) > Build APK(s)**. The generated debug APK is normally located at:
+
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Project details
+
+- Native Android app
+- Kotlin and Jetpack Compose
+- Minimum Android version: Android 8.0 (API 26)
+- Target Android version: API 35
+- GPS location via Android location services
+
+## Repository
+
+[github.com/BinoyCherian/PureSpeed](https://github.com/BinoyCherian/PureSpeed)
