@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private val Night = Color(0xFF080C0A)
 private val Panel = Color(0xFF121A16)
@@ -135,8 +134,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
     }
 
-    private fun convert(value: Float): Int =
-        (value * if (mph) 2.2369363f else 3.6f).roundToInt()
+    private fun convert(value: Float): Int = TripMath.toDisplaySpeed(value, mph)
 
     private fun hasFineLocationPermission(): Boolean =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -205,8 +203,8 @@ class MainActivity : ComponentActivity(), LocationListener {
         wantsTracking = false
         activeSessionStartedNanos?.let { start -> totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9 }
         activeSessionStartedNanos = null
-        if (totalActiveSeconds > 0.0) averageMps = (distanceMeters / totalActiveSeconds).toFloat()
-        if (::locationManager.isInitialized) locationManager.removeUpdates(this)
+        averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
+        if (::locationManager.isInitialized) runCatching { locationManager.removeUpdates(this) }
         lastLocation = null
         speedMps = 0f
     }
@@ -252,12 +250,12 @@ class MainActivity : ComponentActivity(), LocationListener {
 
         val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
         val metres = previous.distanceTo(location)
-        if (seconds in 0.2..15.0 && metres < 300f) {
+        if (TripMath.isValidSegment(seconds, metres)) {
             distanceMeters += metres
             val activeSeconds = totalActiveSeconds + (activeSessionStartedNanos?.let {
                 (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
             } ?: 0.0)
-            if (activeSeconds > 0.0) averageMps = (distanceMeters / activeSeconds).toFloat()
+            averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
             if (!location.hasSpeed() && seconds > 0) {
                 speedMps = (metres / seconds).toFloat().coerceAtLeast(0f)
                 if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
@@ -288,6 +286,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         }
     }
     override fun onProviderDisabled(provider: String) {
+        if (provider != LocationManager.GPS_PROVIDER) return
         accuracyMeters = null
         gpsProviderEnabled = false
         speedMps = 0f
