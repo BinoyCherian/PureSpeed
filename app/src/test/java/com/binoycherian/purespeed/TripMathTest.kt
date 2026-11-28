@@ -18,6 +18,20 @@ class TripMathTest {
         assertEquals(0, TripMath.toDisplaySpeed(-5f, mph = false))
     }
 
+    @Test fun rejectsNonFiniteAndNegativeProviderSpeeds() {
+        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.NaN))
+        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.POSITIVE_INFINITY))
+        assertEquals(null, TripMath.validSpeedMetersPerSecond(Float.NEGATIVE_INFINITY))
+        assertEquals(null, TripMath.validSpeedMetersPerSecond(-0.1f))
+        assertEquals(0f, TripMath.validSpeedMetersPerSecond(0f)!!, 0f)
+        assertEquals(12.5f, TripMath.validSpeedMetersPerSecond(12.5f)!!, 0f)
+    }
+
+    @Test fun convertsNonFiniteDisplaySpeedToZero() {
+        assertEquals(0, TripMath.toDisplaySpeed(Float.NaN, mph = false))
+        assertEquals(0, TripMath.toDisplaySpeed(Float.POSITIVE_INFINITY, mph = true))
+    }
+
     @Test fun acceptsSegmentAtTimeBoundaries() {
         assertTrue(TripMath.isValidSegment(0.2, 1f))
         assertTrue(TripMath.isValidSegment(15.0, 1f))
@@ -50,5 +64,6 @@ class TripMathTest {
         assertEquals(0f, TripMath.averageSpeedMetersPerSecond(100f, 0.0), 0f)
         assertEquals(0f, TripMath.averageSpeedMetersPerSecond(100f, -1.0), 0f)
         assertEquals(0f, TripMath.averageSpeedMetersPerSecond(Float.NaN, 10.0), 0f)
+        assertEquals(0f, TripMath.averageSpeedMetersPerSecond(Float.MAX_VALUE, 0.2), 0f)
     }
 }
