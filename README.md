@@ -47,7 +47,7 @@ New apps and app updates submitted to Google Play from 31 August 2026 must targe
 
 The `testDebugUnitTest` task runs local JVM tests for speed-unit conversion, GPS segment acceptance/rejection (including invalid values and boundary conditions), and average-speed calculations. GitHub Actions runs these tests before building the APK and release AAB.
 
-Android instrumentation tests run on an API 35 emulator in GitHub Actions. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not yet automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
+Android instrumentation tests run on an Android 17 (API 37) emulator in GitHub Actions. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not yet automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
 
 ## Build locally
 
