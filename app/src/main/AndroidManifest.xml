@@ -3,7 +3,7 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <application android:allowBackup="false" android:label="Pure Speed" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:label="Pure Speed" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
