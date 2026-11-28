@@ -1,5 +1,7 @@
 package com.binoycherian.purespeed
 
+import kotlin.math.roundToInt
+
 /** Pure calculations shared by the speedometer and local unit tests. */
 internal object TripMath {
     const val MIN_SEGMENT_SECONDS = 0.2
