@@ -237,8 +237,11 @@ class MainActivity : ComponentActivity(), LocationListener {
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
 
         // Instantaneous speed is independent from distance-segment filtering.
-        if (location.hasSpeed() && location.speed >= 0f) {
-            speedMps = location.speed
+        val providerSpeed = if (location.hasSpeed()) {
+            TripMath.validSpeedMetersPerSecond(location.speed)
+        } else null
+        if (providerSpeed != null) {
+            speedMps = providerSpeed
             if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
         }
 
@@ -257,7 +260,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                 (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
             } ?: 0.0)
             averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
-            if (!location.hasSpeed() && seconds > 0) {
+            if (providerSpeed == null && seconds > 0) {
                 speedMps = (metres / seconds).toFloat().coerceAtLeast(0f)
                 if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
             }
@@ -267,7 +270,7 @@ class MainActivity : ComponentActivity(), LocationListener {
             // Always re-anchor after a rejected segment (large jump, stale or invalid timestamp).
             // Otherwise one bad fix can poison distance calculations for subsequent good fixes.
             lastLocation = location
-            if (!location.hasSpeed()) speedMps = 0f
+            if (providerSpeed == null) speedMps = 0f
             logEvent("Location #$locationCount NOT USED for distance; anchor refreshed: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
         }
     }
@@ -294,7 +297,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         tracking = false
         activeSessionStartedNanos?.let { totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - it) / 1e9 }
         activeSessionStartedNanos = null
-        if (totalActiveSeconds > 0.0) averageMps = (distanceMeters / totalActiveSeconds).toFloat()
+        averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
         runCatching { locationManager.removeUpdates(this) }
         logEvent("WARNING: provider disabled: $provider; will resume if GPS is re-enabled")
     }
