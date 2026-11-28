@@ -42,7 +42,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Ubuntu 22.04 avoids a known emulator-runner hang seen on newer hosted images.
+  # Use a stable Android 15 emulator for reliable instrumentation; app still compiles against API 36.
   android-ui-tests:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -65,13 +65,19 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -wipe-data
-          script: gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 3072
+          script: |
+            mkdir -p app/build/reports/androidTests/connected/debug
+            if ! gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest; then
+              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
+              adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true
+              exit 1
+            fi
       - name: Upload Android UI test reports
         if: always()
         uses: actions/upload-artifact@v4
