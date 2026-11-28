@@ -1,22 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: gradle
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      time: "07:00"
-    open-pull-requests-limit: 5
-    # Keep Android/Kotlin toolchain changes isolated and conservative. Kotlin
-    # plugin minor releases can require a newer Gradle version and compiler DSL.
-    ignore:
-      - dependency-name: "com.android.application"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "org.jetbrains.kotlin.android"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-
+  # Toolchain versions (Android Gradle Plugin, Kotlin, Compose BOM and Gradle)
+  # are intentionally reviewed and updated together, not auto-PR'd individually.
   - package-ecosystem: github-actions
     directory: /
     schedule:
