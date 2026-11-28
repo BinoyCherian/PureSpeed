@@ -18,6 +18,33 @@ internal object TripMath {
     fun validSpeedMetersPerSecond(speed: Float): Float? =
         speed.takeIf { it.isFinite() && it >= 0f }
 
+    /** Rejects implausible GPS speed readings while allowing normal vehicle acceleration. */
+    fun isReliableSpeed(
+        speedMetersPerSecond: Float,
+        speedAccuracyMetersPerSecond: Float?,
+        previousSpeedMetersPerSecond: Float?,
+        elapsedSeconds: Double?
+    ): Boolean {
+        if (!speedMetersPerSecond.isFinite() || speedMetersPerSecond < 0f ||
+            speedMetersPerSecond > 100f
+        ) return false
+        if (speedAccuracyMetersPerSecond != null &&
+            (!speedAccuracyMetersPerSecond.isFinite() ||
+                speedAccuracyMetersPerSecond < 0f ||
+                speedAccuracyMetersPerSecond > 5f)
+        ) return false
+        if (previousSpeedMetersPerSecond != null && elapsedSeconds != null) {
+            if (!elapsedSeconds.isFinite() ||
+                elapsedSeconds !in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS
+            ) return false
+            val maximumChange = (12.0 * elapsedSeconds + 3.0).toFloat()
+            if (kotlin.math.abs(speedMetersPerSecond - previousSpeedMetersPerSecond) > maximumChange) {
+                return false
+            }
+        }
+        return true
+    }
+
     fun isValidSegment(seconds: Double, meters: Float): Boolean =
         seconds.isFinite() && meters.isFinite() &&
             seconds in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS &&
