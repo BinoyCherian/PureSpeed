@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
 
         val previous = lastLocation
-        val seconds = previous?.let {
+        val elapsedSeconds = previous?.let {
             (location.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000.0
         }
         val candidateSpeed = if (location.hasSpeed()) {
@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity(), LocationListener {
             return
         }
 
-        val seconds = seconds ?: 0.0
+        val seconds = elapsedSeconds ?: 0.0
         val metres = previous.distanceTo(location)
         if (TripMath.isValidSegment(seconds, metres)) {
             distanceMeters += metres
