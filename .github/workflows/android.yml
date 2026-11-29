@@ -125,9 +125,10 @@ jobs:
             # The emulator action executes each script line in a separate shell.
             # Use a fixed settling delay instead of a multiline shell loop.
             sleep 20
+            adb shell df -h /data
             adb shell cmd package list packages >/dev/null
             adb shell settings get global airplane_mode_on >/dev/null
-            echo "PackageManager and Settings are ready."
+            echo "PackageManager and Settings are ready; /data capacity recorded."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android UI test reports
         if: always()
@@ -179,6 +180,7 @@ jobs:
           emulator-boot-timeout: 900
           cores: 4
           ram-size: 4096M
+          disk-size: 6G
           disable-linux-hw-accel: false
           # Keep software GPU rendering; use KVM for CPU virtualization.
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
