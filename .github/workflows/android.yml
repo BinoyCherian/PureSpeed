@@ -178,9 +178,9 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          cores: 2
-          ram-size: 2048M
-          disk-size: 6G
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
           disable-linux-hw-accel: false
           # Use the non-indirect SwiftShader renderer to avoid the API 37
           # Ranchu mapper crash seen with swiftshader_indirect; keep KVM for CPU.
@@ -189,9 +189,12 @@ jobs:
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
-            # The emulator action executes each script line in a separate shell.
-            # Use direct readiness probes; avoid multiline shell control structures.
-            sleep 20
+            # API 37 can report adb connectivity before Android framework services are ready.
+            # Wait for boot completion and both core services before starting instrumentation.
+            for attempt in $(seq 1 60); do boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"; activity="$(adb shell service check activity 2>&1 || true)"; packages="$(adb shell service check package 2>&1 || true)"; if [ "$boot" = "1" ] && echo "$activity" | grep -q found && echo "$packages" | grep -q found; then break; fi; sleep 5; done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
+            adb shell service check activity | grep -q found
+            adb shell service check package | grep -q found
             adb shell cmd package list packages >/dev/null
             adb shell settings get global airplane_mode_on >/dev/null
             echo "PackageManager and Settings are ready."
