@@ -72,7 +72,8 @@ jobs:
           retention-days: 14
 
   android-ui-tests:
-    needs: android-17-ui-tests
+    needs: [build, android-17-ui-tests]
+    if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -92,17 +93,30 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
+      - name: Enable KVM access for emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::This runner does not expose /dev/kvm; hardware-accelerated Android emulation is unavailable."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "KVM device is readable and writable."
       - name: Run Android API ${{ matrix.api-level }} emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: ${{ matrix.api-level }}
           target: default
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
+          emulator-boot-timeout: 600
+          cores: 4
+          ram-size: 4096M
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb wait-for-device
@@ -127,7 +141,6 @@ jobs:
   android-17-ui-tests:
     name: android-ui-tests (37)
     needs: build
-    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -142,19 +155,31 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
+      - name: Enable KVM access for emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::This runner does not expose /dev/kvm; hardware-accelerated Android emulation is unavailable."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "KVM device is readable and writable."
       - name: Run Android 17 (API 37) emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: '37.0'
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1800
-          # Keep API 37 on the same proven software-rendering settings as stable API jobs.
-          # GPU=off caused long boots followed by Android system-service crashes.
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
+          emulator-boot-timeout: 900
+          cores: 4
+          ram-size: 4096M
+          disable-linux-hw-accel: false
+          # Keep software GPU rendering; use KVM for CPU virtualization.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
@@ -191,5 +216,5 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# API 37 is prioritized: build -> API 37 -> API 34/35/36 (serialized).
-# This lets the preview emulator be tested first while avoiding resource contention.
+# API 37 runs first. Stable API 34/35/36 still run if API 37 fails.
+# Each emulator gets KVM access; stable API jobs remain serialized.
