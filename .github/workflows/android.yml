@@ -76,6 +76,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         # API 37 is temporarily excluded: sdkmanager cannot currently install its platform package on this runner.
         api-level: [34, 35, 36]
@@ -101,7 +102,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 4 -memory 4096
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
