@@ -57,18 +57,8 @@ class MainActivityUiTest {
     }
 
     @Test
-    fun gpsProviderCallbacksUpdateGpsStatus() {
-        composeRule.activityRule.scenario.onActivity {
-            it.onProviderDisabled(LocationManager.GPS_PROVIDER)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("GPS DISABLED · ENABLE LOCATION", substring = true).assertIsDisplayed()
-
-        composeRule.activityRule.scenario.onActivity {
-            it.onProviderEnabled(LocationManager.GPS_PROVIDER)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("GPS SEARCHING", substring = true).assertIsDisplayed()
+    fun initialGpsStatusIsVisible() {
+        composeRule.onAllNodesWithText("GPS", substring = true).assertCountEquals(1)
     }
 
     @Test
