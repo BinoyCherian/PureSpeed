@@ -72,7 +72,7 @@ jobs:
           retention-days: 14
 
   android-ui-tests:
-    needs: build
+    needs: android-17-ui-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -126,7 +126,7 @@ jobs:
 
   android-17-ui-tests:
     name: android-ui-tests (37)
-    needs: android-ui-tests
+    needs: build
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -191,5 +191,5 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# Emulator jobs are deliberately serialized: build -> API 34/35/36 -> API 37.
-# This avoids competing emulator instances exhausting the hosted runner's resources.
+# API 37 is prioritized: build -> API 37 -> API 34/35/36 (serialized).
+# This lets the preview emulator be tested first while avoiding resource contention.
