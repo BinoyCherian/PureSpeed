@@ -71,6 +71,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  android-17-sdk-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'emulator'
+      - name: Install and verify Android 17 SDK and emulator image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-37" "system-images;android-37;default;x86_64"
+          sdkmanager --list_installed
+          test -d "$ANDROID_SDK_ROOT/platforms/android-37"
+          test -d "$ANDROID_SDK_ROOT/system-images/android-37/default/x86_64"
+
   android-ui-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -78,7 +95,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        # API 37 is temporarily excluded: sdkmanager cannot currently install its platform package on this runner.
+        # API 37 is added only after the dedicated SDK installation check succeeds.
         api-level: [34, 35, 36]
     steps:
       - name: Check out source
