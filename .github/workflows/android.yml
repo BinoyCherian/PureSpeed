@@ -119,6 +119,7 @@ jobs:
           retention-days: 14
 
   android-17-ui-tests:
+    name: android-ui-tests (37)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -148,12 +149,26 @@ jobs:
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
+            # Android 17 can report boot-complete before PackageManager is ready.
+            for attempt in $(seq 1 60); do
+              if adb shell cmd package list packages >/dev/null 2>&1; then
+                echo "PackageManager is ready."
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "PackageManager did not become ready; collecting emulator diagnostics." >&2
+                adb shell getprop
+                adb logcat -d -b all -v threadtime | tail -n 1500
+                exit 1
+              fi
+              sleep 5
+            done
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android 17 UI test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: PureSpeed-android-17-api-37-test-reports
+          name: PureSpeed-android-api-37-test-reports
           path: |
             app/build/reports/androidTests/connected/debug/
             app/build/outputs/androidTest-results/connected/debug/
