@@ -122,10 +122,12 @@ jobs:
             adb wait-for-device
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "${{ matrix.api-level }}"
-            # Let PackageManager finish starting before installing the test APK.
+            # The emulator action executes each script line in a separate shell.
+            # Use a fixed settling delay instead of a multiline shell loop.
             sleep 20
             adb shell cmd package list packages >/dev/null
-            echo "PackageManager is ready."
+            adb shell settings get global airplane_mode_on >/dev/null
+            echo "PackageManager and Settings are ready."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android UI test reports
         if: always()
