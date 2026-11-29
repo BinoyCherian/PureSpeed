@@ -1,6 +1,5 @@
 package com.binoycherian.purespeed
 
-import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,9 +14,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MainActivityUiTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>(
-        ActivityScenarioRule(MainActivity::class.java)
-    )
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun mainScreenShowsCoreSpeedometerControls() {
