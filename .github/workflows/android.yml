@@ -101,7 +101,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
+          emulator-options: -no-window -gpu off -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 4 -memory 3072
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
