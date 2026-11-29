@@ -186,25 +186,11 @@ jobs:
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
-            # Wait for PackageManager and core Android services to respond; don't
-            # continue just because the emulator reports boot-complete.
-            ready=0
-            attempt=1
-            while [ "$attempt" -le 24 ]; do
-              if adb shell cmd package list packages >/dev/null 2>&1 && adb shell settings get global airplane_mode_on >/dev/null 2>&1; then
-                ready=1
-                break
-              fi
-              echo "Android services not ready (attempt $attempt/24)."
-              sleep 10
-              attempt=$((attempt + 1))
-            done
-            if [ "$ready" -ne 1 ]; then
-              echo "Android system services did not become ready; collecting diagnostics." >&2
-              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
-              adb shell dumpsys > app/build/reports/androidTests/connected/debug/emulator-dumpsys.txt 2>&1 || true
-              exit 1
-            fi
+            # The emulator action executes each script line in a separate shell.
+            # Use direct readiness probes; avoid multiline shell control structures.
+            sleep 20
+            adb shell cmd package list packages >/dev/null
+            adb shell settings get global airplane_mode_on >/dev/null
             echo "PackageManager and Settings are ready."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android 17 UI test reports
