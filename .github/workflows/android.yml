@@ -182,8 +182,9 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           disable-linux-hw-accel: false
-          # Keep software GPU rendering; use KVM for CPU virtualization.
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          # Use the non-indirect SwiftShader renderer to avoid the API 37
+          # Ranchu mapper crash seen with swiftshader_indirect; keep KVM for CPU.
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -wipe-data
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
