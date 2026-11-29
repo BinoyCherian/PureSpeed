@@ -191,17 +191,7 @@ jobs:
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
             # Android 17 may report boot complete before emulated external storage is mounted.
             # Wait for system services AND a usable /sdcard mount; fail with diagnostics if it stays unhealthy.
-            storage_ready=false
-            for attempt in $(seq 1 90); do
-              boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
-              activity="$(adb shell service check activity 2>&1 || true)"
-              packages="$(adb shell service check package 2>&1 || true)"
-              storage="$(adb shell sm list-volumes all 2>&1 || true)"
-              if [ "$boot" = "1" ] && echo "$activity" | grep -q found && echo "$packages" | grep -q found && echo "$storage" | grep -q 'emulated.*mounted'; then
-                if adb shell test -d /sdcard/Android && adb shell ls /sdcard/Android >/dev/null 2>&1; then storage_ready=true; break; fi
-              fi
-              sleep 5
-            done
+            storage_ready=false; for attempt in $(seq 1 90); do boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"; activity="$(adb shell service check activity 2>&1 || true)"; packages="$(adb shell service check package 2>&1 || true)"; storage="$(adb shell sm list-volumes all 2>&1 || true)"; if [ "$boot" = "1" ] && echo "$activity" | grep -q found && echo "$packages" | grep -q found && echo "$storage" | grep -q 'emulated.*mounted'; then if adb shell test -d /sdcard/Android && adb shell ls /sdcard/Android >/dev/null 2>&1; then storage_ready=true; break; fi; fi; sleep 5; done
             if [ "$storage_ready" != "true" ]; then
               adb shell sm list-volumes all || true
               adb shell df -h /data || true
