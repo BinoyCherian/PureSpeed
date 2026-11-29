@@ -152,18 +152,33 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1800
-          # API 37's preview emulator was crashing its software GPU (ColorBuffer errors) and
-          # remaining offline. Disable GPU rendering and give the emulator more CPU/RAM.
-          emulator-options: -no-window -gpu off -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 4 -memory 3072
+          # Keep API 37 on the same proven software-rendering settings as stable API jobs.
+          # GPU=off caused long boots followed by Android system-service crashes.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
-            # Android 17 may report boot-complete before PackageManager is ready.
-            # Avoid shell loops here: the emulator action executes this script via /usr/bin/sh.
-            sleep 60
-            adb shell cmd package list packages >/dev/null
-            echo "PackageManager is ready."
+            # Wait for PackageManager and core Android services to respond; don't
+            # continue just because the emulator reports boot-complete.
+            ready=0
+            attempt=1
+            while [ "$attempt" -le 24 ]; do
+              if adb shell cmd package list packages >/dev/null 2>&1 && adb shell settings get global airplane_mode_on >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+              echo "Android services not ready (attempt $attempt/24)."
+              sleep 10
+              attempt=$((attempt + 1))
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "Android system services did not become ready; collecting diagnostics." >&2
+              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true
+              adb shell dumpsys > app/build/reports/androidTests/connected/debug/emulator-dumpsys.txt 2>&1 || true
+              exit 1
+            fi
+            echo "PackageManager and Settings are ready."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android 17 UI test reports
         if: always()
