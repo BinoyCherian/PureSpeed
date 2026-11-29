@@ -1,20 +1,36 @@
 package com.binoycherian.purespeed
 
+import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityUiTest {
+    // Launch with an explicit target-app context and component. This avoids Android 17
+    // resolving the Activity under the instrumentation APK's .test package.
+    private val targetIntent = Intent(
+        InstrumentationRegistry.getInstrumentation().targetContext,
+        MainActivity::class.java
+    )
+    private val activityRule = ActivityScenarioRule<MainActivity>(targetIntent)
+
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = AndroidComposeTestRule(activityRule) { rule ->
+        var launchedActivity: MainActivity? = null
+        rule.scenario.onActivity { launchedActivity = it }
+        checkNotNull(launchedActivity) { "MainActivity did not launch" }
+    }
 
     @Test
     fun mainScreenShowsCoreSpeedometerControls() {
