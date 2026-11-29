@@ -143,8 +143,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 2 -memory 2048
+          emulator-boot-timeout: 1800
+          # API 37's preview emulator was crashing its software GPU (ColorBuffer errors) and
+          # remaining offline. Disable GPU rendering and give the emulator more CPU/RAM.
+          emulator-options: -no-window -gpu off -noaudio -no-boot-anim -no-snapshot -wipe-data -cores 4 -memory 3072
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
