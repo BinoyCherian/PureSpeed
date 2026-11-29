@@ -174,7 +174,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
@@ -189,15 +189,30 @@ jobs:
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\\r')" = "37"
-            # API 37 can report adb connectivity before Android framework services are ready.
-            # Wait for boot completion and both core services before starting instrumentation.
-            for attempt in $(seq 1 60); do boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"; activity="$(adb shell service check activity 2>&1 || true)"; packages="$(adb shell service check package 2>&1 || true)"; if [ "$boot" = "1" ] && echo "$activity" | grep -q found && echo "$packages" | grep -q found; then break; fi; sleep 5; done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
-            adb shell service check activity | grep -q found
-            adb shell service check package | grep -q found
+            # Android 17 may report boot complete before emulated external storage is mounted.
+            # Wait for system services AND a usable /sdcard mount; fail with diagnostics if it stays unhealthy.
+            storage_ready=false
+            for attempt in $(seq 1 90); do
+              boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              activity="$(adb shell service check activity 2>&1 || true)"
+              packages="$(adb shell service check package 2>&1 || true)"
+              storage="$(adb shell sm list-volumes all 2>&1 || true)"
+              if [ "$boot" = "1" ] && echo "$activity" | grep -q found && echo "$packages" | grep -q found && echo "$storage" | grep -q 'emulated.*mounted'; then
+                if adb shell test -d /sdcard/Android && adb shell ls /sdcard/Android >/dev/null 2>&1; then storage_ready=true; break; fi
+              fi
+              sleep 5
+            done
+            if [ "$storage_ready" != "true" ]; then
+              adb shell sm list-volumes all || true
+              adb shell df -h /data || true
+              adb shell service check activity || true
+              adb shell service check package || true
+              echo "::error::Android 17 emulator external storage did not become usable."
+              exit 1
+            fi
             adb shell cmd package list packages >/dev/null
             adb shell settings get global airplane_mode_on >/dev/null
-            echo "PackageManager and Settings are ready."
+            echo "Android framework services and emulated external storage are ready."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
       - name: Upload Android 17 UI test reports
         if: always()
