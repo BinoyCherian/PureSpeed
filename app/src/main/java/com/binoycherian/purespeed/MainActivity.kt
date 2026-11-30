@@ -501,7 +501,7 @@ private fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             val uriHandler = LocalUriHandler.current
             Text(
-                "Buy me a coffee ↗",
+                "Buy me a coffee ♥️",
                 modifier = Modifier.clickable { uriHandler.openUri("https://buymeacoffee.com/binoycherian") }
                     .padding(vertical = 10.dp),
                 color = Green,
