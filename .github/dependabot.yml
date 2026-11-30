@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Keep GitHub Actions up to date automatically.
+  # Keep GitHub Actions up to date automatically, including SHA-pinned references.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,29 +9,12 @@ updates:
       time: "07:00"
     open-pull-requests-limit: 5
 
-  # Update normal app and test libraries automatically. Keep the coupled
-  # Android/Kotlin/Gradle toolchain for coordinated manual upgrades.
+  # Keep app, test, Android, Kotlin, and Gradle dependencies eligible for updates.
+  # Dependabot opens reviewable PRs; no upgrades are applied automatically.
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: weekly
       day: monday
       time: "07:15"
-    open-pull-requests-limit: 5
-    ignore:
-      - dependency-name: "com.android.application"
-        versions: ["*"]
-      - dependency-name: "com.android.library"
-        versions: ["*"]
-      - dependency-name: "org.jetbrains.kotlin.android"
-        versions: ["*"]
-      - dependency-name: "org.jetbrains.kotlin.jvm"
-        versions: ["*"]
-      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
-        versions: ["*"]
-      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
-        versions: ["*"]
-      - dependency-name: "androidx.compose:compose-bom"
-        versions: ["*"]
-      - dependency-name: "gradle"
-        versions: ["*"]
+    open-pull-requests-limit: 10
