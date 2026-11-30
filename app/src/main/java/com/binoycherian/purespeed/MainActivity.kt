@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     private var averageMps by mutableStateOf(0f)
     private var distanceMeters by mutableStateOf(0f)
     private var accuracyMeters by mutableStateOf<Float?>(null)
+    private var freshGpsFix by mutableStateOf(false)
     private var gpsProviderEnabled by mutableStateOf(false)
     private var tracking by mutableStateOf(false)
     private var mph by mutableStateOf(false)
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                         accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: if (!gpsProviderEnabled) "GPS disabled" else "Waiting for GPS",
                         unit = if (mph) "MPH" else "KM/H",
                         tracking = tracking,
-                        gpsReady = accuracyMeters != null,
+                        gpsReady = freshGpsFix,
                         gpsEnabled = gpsProviderEnabled,
                         onToggleUnit = { mph = !mph },
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
@@ -159,6 +160,20 @@ class MainActivity : ComponentActivity(), LocationListener {
         } else beginLocationUpdates()
     }
 
+    /** Recent cached accuracy is UI-only; never used as a trip calculation anchor. */
+    private fun getRecentCachedAccuracy(): Float? {
+        val now = SystemClock.elapsedRealtimeNanos()
+        val cached = runCatching {
+            locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        }.getOrNull() ?: return null
+        if (!cached.hasAccuracy() || cached.accuracy > 100f) return null
+        val ageNanos = now - cached.elapsedRealtimeNanos
+        if (ageNanos < 0 || ageNanos > 30_000_000_000L) return null
+        logEvent("Recent cached fix for display only: accuracy=${cached.accuracy} m; age=${ageNanos / 1_000_000_000.0}s")
+        return cached.accuracy
+    }
+
     private fun beginLocationUpdates() {
         try {
             val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -189,6 +204,8 @@ class MainActivity : ComponentActivity(), LocationListener {
             tracking = true
             if (activeSessionStartedNanos == null) activeSessionStartedNanos = SystemClock.elapsedRealtimeNanos()
             lastLocation = null
+            freshGpsFix = false
+            accuracyMeters = getRecentCachedAccuracy()
             locationCount = 0
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
             logEvent("GPS update request registered (1 second interval)")
@@ -234,6 +251,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         if (location.hasAccuracy() && location.accuracy > 50f) {
             // Drop the stale anchor too: the next good fix must start a fresh segment.
             accuracyMeters = null
+            freshGpsFix = false
             speedMps = 0f
             lastLocation = null
             // Format and store diagnostics only occasionally when GPS quality is poor.
@@ -245,6 +263,7 @@ class MainActivity : ComponentActivity(), LocationListener {
             return
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+        freshGpsFix = true
 
         val previous = lastLocation
         val elapsedSeconds = previous?.let {
@@ -337,6 +356,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     override fun onProviderDisabled(provider: String) {
         if (provider != LocationManager.GPS_PROVIDER) return
         accuracyMeters = null
+        freshGpsFix = false
         gpsProviderEnabled = false
         speedMps = 0f
         tracking = false
@@ -450,6 +470,7 @@ private fun SpeedometerScreen(
                     !tracking -> " GPS READY · PRESS START"
                     gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " GPS LOCKED  ·  $accuracy"
                     gpsReady -> " GPS WEAK SIGNAL  ·  $accuracy"
+                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  CACHED $accuracy"
                     else -> " GPS SEARCHING · TRY OPEN SKY"
                 }
                 Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
