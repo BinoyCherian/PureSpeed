@@ -57,7 +57,17 @@ jobs:
           fi
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
-      - name: Build debug APK and release bundle
+      # Pull requests are built without signing credentials, including same-repository PRs.
+      - name: Build unsigned debug APK and release bundle (pull request)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: gradle --no-daemon assembleDebug bundleRelease
+      # Only trusted events can receive the upload-key credentials needed to sign the release AAB.
+      - name: Build debug APK and release bundle (trusted event)
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug bundleRelease
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
