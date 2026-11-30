@@ -230,14 +230,17 @@ class MainActivity : ComponentActivity(), LocationListener {
     override fun onLocationChanged(location: Location) {
         if (!tracking) return
         locationCount++
-        val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
-        val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s (%.1f km/h)", location.speed, location.speed * 3.6f) else "not provided"
         if (location.hasAccuracy() && location.accuracy > 50f) {
             // Drop the stale anchor too: the next good fix must start a fresh segment.
             accuracyMeters = null
             speedMps = 0f
             lastLocation = null
-            logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed; waiting for a fresh accurate fix")
+            // Format and store diagnostics only occasionally when GPS quality is poor.
+            if (locationCount == 1 || locationCount % 10 == 0) {
+                val accuracy = String.format(Locale.US, "%.1f m", location.accuracy)
+                val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s", location.speed) else "not provided"
+                logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed; waiting for a fresh accurate fix")
+            }
             return
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
@@ -260,8 +263,8 @@ class MainActivity : ComponentActivity(), LocationListener {
                 elapsedSeconds = elapsedSeconds
             )
         }
-        if (candidateSpeed != null && providerSpeed == null) {
-            logEvent("Location #$locationCount speed rejected by plausibility/accuracy filter: speed=$rawSpeed; speedAccuracy=$speedAccuracy")
+        if (candidateSpeed != null && providerSpeed == null && locationCount % 10 == 0) {
+            logEvent("Location #$locationCount speed rejected by plausibility/accuracy filter: speed=${String.format(Locale.US, "%.2f m/s", candidateSpeed)}; speedAccuracy=$speedAccuracy")
         }
         if (providerSpeed != null) {
             speedMps = providerSpeed
@@ -269,6 +272,8 @@ class MainActivity : ComponentActivity(), LocationListener {
         }
 
         if (previous == null) {
+            val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
+            val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s", location.speed) else "not provided"
             logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
             lastLocation = location
             return
@@ -294,17 +299,23 @@ class MainActivity : ComponentActivity(), LocationListener {
                     speedMps = segmentSpeed
                     if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
                 } else {
-                    logEvent("Location #$locationCount derived speed rejected as implausible: ${String.format(Locale.US, "%.1f km/h", segmentSpeed * 3.6f)}")
+                    if (locationCount % 10 == 0) {
+                        logEvent("Location #$locationCount derived speed rejected as implausible: ${String.format(Locale.US, "%.1f km/h", segmentSpeed * 3.6f)}")
+                    }
                 }
             }
             lastLocation = location
-            logEvent("Location #$locationCount ACCEPTED: accuracy=$accuracy; rawSpeed=$rawSpeed; display=${String.format(Locale.US, "%.1f km/h", speedMps * 3.6f)}; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+            // Successful fixes update the speedometer and trip metrics without diagnostic allocations.
         } else {
             // Always re-anchor after a rejected segment (large jump, stale or invalid timestamp).
             // Otherwise one bad fix can poison distance calculations for subsequent good fixes.
             lastLocation = location
             if (providerSpeed == null) speedMps = 0f
-            logEvent("Location #$locationCount NOT USED for distance; anchor refreshed: accuracy=$accuracy; rawSpeed=$rawSpeed; delta=${String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)}")
+            if (locationCount % 10 == 0) {
+                val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
+                val delta = String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)
+                logEvent("Location #$locationCount NOT USED for distance; anchor refreshed: accuracy=$accuracy; delta=$delta")
+            }
         }
     }
 
