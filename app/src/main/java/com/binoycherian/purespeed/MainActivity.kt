@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     private var tracking by mutableStateOf(false)
     private var mph by mutableStateOf(false)
     private var showLogs by mutableStateOf(false)
+    private var showAbout by mutableStateOf(false)
     private var lastLocation: Location? = null
     private var totalActiveSeconds = 0.0
     private var activeSessionStartedNanos: Long? = null
@@ -91,7 +92,9 @@ class MainActivity : ComponentActivity(), LocationListener {
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
-                BackHandler(enabled = showLogs) { showLogs = false }
+                BackHandler(enabled = showLogs || showAbout) {
+                    if (showLogs) showLogs = false else showAbout = false
+                }
                 if (showLogs) {
                     DebugLogScreen(
                         logs = debugLogs,
@@ -99,6 +102,8 @@ class MainActivity : ComponentActivity(), LocationListener {
                         onCopy = { copyDebugLogs() },
                         onClear = { debugLogs.clear(); logEvent("Log cleared by user") }
                     )
+                } else if (showAbout) {
+                    AboutScreen(onBack = { showAbout = false }, onSupport = { openSupportPage() })
                 } else {
                     SpeedometerScreen(
                         speed = convert(speedMps),
@@ -116,7 +121,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
                         onReset = { resetTrip() },
                         onOpenLogs = { showLogs = true },
-                        onSupport = { openSupportPage() }
+                        onOpenAbout = { showAbout = true }
                     )
                 }
             }
@@ -401,7 +406,7 @@ private fun SpeedometerScreen(
     speed: Int, maxSpeed: Int, averageSpeed: Int, distance: String,
     accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
     onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
-    onOpenLogs: () -> Unit, onSupport: () -> Unit
+    onOpenLogs: () -> Unit, onOpenAbout: () -> Unit
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
@@ -414,7 +419,7 @@ private fun SpeedometerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.clickable(onClick = onOpenAbout)) {
                     Text("PURE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                     Text("SPEED", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 }
@@ -460,13 +465,40 @@ private fun SpeedometerScreen(
             Spacer(Modifier.height(10.dp))
             Text("RESET TRIP", modifier = Modifier.clickable(onClick = onReset).padding(12.dp),
                 color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "☕  SUPPORT THE DEVELOPER",
-                modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
-                    .clickable(onClick = onSupport).padding(horizontal = 18.dp, vertical = 11.dp),
-                color = Green, fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold
-            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun AboutScreen(onBack: () -> Unit, onSupport: () -> Unit) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("‹  BACK", modifier = Modifier.clickable(onClick = onBack).padding(vertical = 10.dp),
+                    color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+            Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(36.dp))
+            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+            Spacer(Modifier.height(24.dp))
+            Text("Developed by", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+            Spacer(Modifier.height(18.dp))
+            Text("Buy me a coffee  ↗", modifier = Modifier.clickable(onClick = onSupport)
+                .padding(horizontal = 12.dp, vertical = 10.dp), color = Green, fontSize = 14.sp,
+                fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
         }
     }
