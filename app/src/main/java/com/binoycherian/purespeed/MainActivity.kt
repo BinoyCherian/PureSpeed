@@ -362,14 +362,20 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
 
     override fun onStop() {
-        if (::locationManager.isInitialized && tracking) {
-            logEvent("App backgrounded; tracking stopped for privacy/battery")
+        // PureSpeed is foreground-only: never keep GPS registered after the UI is no longer visible.
+        if (::locationManager.isInitialized) {
+            if (tracking) {
+                logEvent("App backgrounded; tracking stopped for privacy/battery")
+            }
             tracking = false
             wantsTracking = false
-            activeSessionStartedNanos?.let { totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - it) / 1e9 }
+            activeSessionStartedNanos?.let { start ->
+                totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9
+            }
             activeSessionStartedNanos = null
             speedMps = 0f
             lastLocation = null
+            // Unregister even if our local tracking flag is already false, to guard against stale callbacks.
             runCatching { locationManager.removeUpdates(this) }
         }
         super.onStop()
