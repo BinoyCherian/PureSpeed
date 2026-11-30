@@ -2,6 +2,9 @@ package com.binoycherian.purespeed
 
 import android.Manifest
 import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
@@ -112,7 +115,8 @@ class MainActivity : ComponentActivity(), LocationListener {
                         onToggleUnit = { mph = !mph },
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
                         onReset = { resetTrip() },
-                        onOpenLogs = { showLogs = true }
+                        onOpenLogs = { showLogs = true },
+                        onSupport = { openSupportPage() }
                     )
                 }
             }
@@ -123,6 +127,15 @@ class MainActivity : ComponentActivity(), LocationListener {
         val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
         debugLogs.add("[$timestamp] $message")
         while (debugLogs.size > 400) debugLogs.removeAt(0)
+    }
+
+    private fun openSupportPage() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL))
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No app available to open the support page", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun copyDebugLogs() {
@@ -379,6 +392,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         private const val KEY_DISTANCE = "trip_distance"
         private const val KEY_ACTIVE_SECONDS = "trip_active_seconds"
         private const val KEY_MPH = "speed_unit_mph"
+        private const val SUPPORT_URL = "https://buymeacoffee.com/binoycherian"
     }
 }
 
@@ -387,7 +401,7 @@ private fun SpeedometerScreen(
     speed: Int, maxSpeed: Int, averageSpeed: Int, distance: String,
     accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
     onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
-    onOpenLogs: () -> Unit
+    onOpenLogs: () -> Unit, onSupport: () -> Unit
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
@@ -446,6 +460,13 @@ private fun SpeedometerScreen(
             Spacer(Modifier.height(10.dp))
             Text("RESET TRIP", modifier = Modifier.clickable(onClick = onReset).padding(12.dp),
                 color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "☕  SUPPORT THE DEVELOPER",
+                modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
+                    .clickable(onClick = onSupport).padding(horizontal = 18.dp, vertical = 11.dp),
+                color = Green, fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(8.dp))
         }
     }
