@@ -35,7 +35,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.6.0'
       # Never expose Play signing credentials to pull-request builds. A same-repository
       # pull request can receive repository secrets, so event type must be checked explicitly.
       - name: Prepare optional Play upload signing key
@@ -114,7 +114,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.6.0'
       - name: Enable KVM access for emulator
         shell: bash
         run: |
@@ -179,7 +179,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.6.0'
       - name: Enable KVM access for emulator
         shell: bash
         run: |
@@ -265,7 +265,25 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # The dependency-review API returns 403/404 when the repository Dependency Graph
+      # feature is disabled. Detect that condition first so the missing repository setting
+      # is reported as a warning rather than making every pull request red.
+      - name: Check whether GitHub Dependency Graph is enabled
+        id: dependency-graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/dependency-graph/sbom" --silent >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Explain skipped dependency review
+        if: ${{ steps.dependency-graph.outputs.enabled != 'true' }}
+        run: echo "::warning::GitHub Dependency Graph is disabled or unavailable. Enable it under Settings > Security analysis to activate dependency review."
       - name: Review dependency changes for known vulnerabilities
+        if: ${{ steps.dependency-graph.outputs.enabled == 'true' }}
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
