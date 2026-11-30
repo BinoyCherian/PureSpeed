@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -497,6 +498,16 @@ private fun AboutScreen(onBack: () -> Unit) {
             Text("Developed by", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(20.dp))
+            val uriHandler = LocalUriHandler.current
+            Text(
+                "Buy me a coffee ↗",
+                modifier = Modifier.clickable { uriHandler.openUri("https://buymeacoffee.com/binoycherian") }
+                    .padding(vertical = 10.dp),
+                color = Green,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
             Spacer(Modifier.weight(1f))
         }
     }
