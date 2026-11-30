@@ -508,6 +508,20 @@ private fun AboutScreen(onBack: () -> Unit) {
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
+            Spacer(Modifier.height(20.dp))
+            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+            Spacer(Modifier.height(20.dp))
+            Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "PureSpeed will always be free to use, without advertisements or tracking.",
+                color = Muted,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
         }
     }
