@@ -173,14 +173,18 @@ jobs:
       - name: Install pinned Android SDK command-line tools 22.0 for API 37
         shell: bash
         run: |
-          # sdkmanager can finish successfully after the yes process receives SIGPIPE;
-          # do not enable pipefail for this license-acceptance pipeline.
-          set -eu
+          set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           TOOLS="$SDK/cmdline-tools"
           # Do not install "latest": sdkmanager refuses to replace the runner's existing
           # latest directory and may leave a newer copy in latest-2 while the old tools remain active.
+          # sdkmanager exits normally after consuming the license input; yes may then receive
+          # SIGPIPE. Disable pipefail only for this pipeline and check sdkmanager's exit code.
+          set +o pipefail
           yes | "$TOOLS/latest/bin/sdkmanager" --install "cmdline-tools;22.0" > /dev/null
+          SDKMANAGER_STATUS=$?
+          set -o pipefail
+          test "$SDKMANAGER_STATUS" -eq 0
           test -x "$TOOLS/22.0/bin/sdkmanager"
           test -x "$TOOLS/22.0/bin/avdmanager"
           rm -rf "$TOOLS/latest"
