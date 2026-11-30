@@ -170,6 +170,26 @@ jobs:
           ls -l /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo "KVM device is readable and writable."
+      - name: Update Android SDK command-line tools for API 37
+        shell: bash
+        run: |
+          set -eu
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          TOOLS="$SDK/cmdline-tools"
+          yes | "$TOOLS/latest/bin/sdkmanager" --install "cmdline-tools;latest" > /dev/null
+          # sdkmanager installs beside the preinstalled directory rather than replacing it.
+          if [ -d "$TOOLS/latest-2" ]; then
+            rm -rf "$TOOLS/latest"
+            mv "$TOOLS/latest-2" "$TOOLS/latest"
+          fi
+          VERSION="$( "$TOOLS/latest/bin/sdkmanager" --version )"
+          echo "Android SDK command-line tools version: $VERSION"
+          # Versions before 20.0 mis-parse android-37.0 and create target=android-0.
+          if ! printf '%s\\n' "$VERSION" | grep -Eq '^(20|21|22)\\.'; then
+            echo "::error::API 37 requires Android SDK command-line tools 20.0 or newer."
+            exit 1
+          fi
+          "$TOOLS/latest/bin/avdmanager" list device > /dev/null
       - name: Run Android 17 (API 37) emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -182,9 +202,8 @@ jobs:
           ram-size: 4096M
           disk-size: 8G
           disable-linux-hw-accel: false
-          # Use the legacy indirect SwiftShader path: API 37's direct renderer
-          # aborts system_server in ColorBufferDmaEncoder (hasReadColorBufferDma).
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          # Use the current software renderer; swiftshader_indirect is deprecated.
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -wipe-data
           script: |
             mkdir -p app/build/reports/androidTests/connected/debug
             adb devices -l
