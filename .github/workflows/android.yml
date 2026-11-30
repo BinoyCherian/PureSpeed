@@ -170,25 +170,26 @@ jobs:
           ls -l /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo "KVM device is readable and writable."
-      - name: Update Android SDK command-line tools for API 37
+      - name: Install pinned Android SDK command-line tools 22.0 for API 37
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           TOOLS="$SDK/cmdline-tools"
-          yes | "$TOOLS/latest/bin/sdkmanager" --install "cmdline-tools;latest" > /dev/null
-          # sdkmanager installs beside the preinstalled directory rather than replacing it.
-          if [ -d "$TOOLS/latest-2" ]; then
-            rm -rf "$TOOLS/latest"
-            mv "$TOOLS/latest-2" "$TOOLS/latest"
-          fi
+          # Do not install "latest": sdkmanager refuses to replace the runner's existing
+          # latest directory and may leave a newer copy in latest-2 while the old tools remain active.
+          yes | "$TOOLS/latest/bin/sdkmanager" --install "cmdline-tools;22.0" > /dev/null
+          test -x "$TOOLS/22.0/bin/sdkmanager"
+          test -x "$TOOLS/22.0/bin/avdmanager"
+          rm -rf "$TOOLS/latest"
+          ln -s "$TOOLS/22.0" "$TOOLS/latest"
           VERSION="$( "$TOOLS/latest/bin/sdkmanager" --version )"
           echo "Android SDK command-line tools version: $VERSION"
-          # Versions before 20.0 mis-parse android-37.0 and create target=android-0.
-          if ! printf '%s\\n' "$VERSION" | grep -Eq '^(20|21|22)\\.'; then
-            echo "::error::API 37 requires Android SDK command-line tools 20.0 or newer."
-            exit 1
-          fi
+          # Tools 22.0 correctly parse android-37.0 when creating the API 37 AVD.
+          case "$VERSION" in
+            22.*) ;;
+            *) echo "::error::Expected Android SDK command-line tools 22.0; got $VERSION."; exit 1 ;;
+          esac
           "$TOOLS/latest/bin/avdmanager" list device > /dev/null
       - name: Run Android 17 (API 37) emulator UI tests
         uses: reactivecircus/android-emulator-runner@v2
