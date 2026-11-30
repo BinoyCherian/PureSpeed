@@ -2,9 +2,6 @@ package com.binoycherian.purespeed
 
 import android.Manifest
 import android.content.ClipData
-import android.content.Intent
-import android.net.Uri
-import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
@@ -103,7 +100,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                         onClear = { debugLogs.clear(); logEvent("Log cleared by user") }
                     )
                 } else if (showAbout) {
-                    AboutScreen(onBack = { showAbout = false }, onSupport = { openSupportPage() })
+                    AboutScreen(onBack = { showAbout = false })
                 } else {
                     SpeedometerScreen(
                         speed = convert(speedMps),
@@ -132,15 +129,6 @@ class MainActivity : ComponentActivity(), LocationListener {
         val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
         debugLogs.add("[$timestamp] $message")
         while (debugLogs.size > 400) debugLogs.removeAt(0)
-    }
-
-    private fun openSupportPage() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL))
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No app available to open the support page", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun copyDebugLogs() {
@@ -403,7 +391,6 @@ class MainActivity : ComponentActivity(), LocationListener {
         private const val KEY_DISTANCE = "trip_distance"
         private const val KEY_ACTIVE_SECONDS = "trip_active_seconds"
         private const val KEY_MPH = "speed_unit_mph"
-        private const val SUPPORT_URL = "https://buymeacoffee.com/binoycherian"
     }
 }
 
@@ -477,7 +464,7 @@ private fun SpeedometerScreen(
 }
 
 @Composable
-private fun AboutScreen(onBack: () -> Unit, onSupport: () -> Unit) {
+private fun AboutScreen(onBack: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -500,12 +487,6 @@ private fun AboutScreen(onBack: () -> Unit, onSupport: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(18.dp))
-            Text("Buy me a coffee  ↗", modifier = Modifier.clickable(onClick = onSupport)
-                .padding(horizontal = 12.dp, vertical = 10.dp), color = Green, fontSize = 14.sp,
-                fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
