@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -550,26 +549,8 @@ private fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
             Spacer(Modifier.height(24.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(20.dp))
-            val uriHandler = LocalUriHandler.current
-            Text("Enjoying PureSpeed?", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "☕ Buy me a coffee ♥️",
-                modifier = Modifier.clickable { uriHandler.openUri("https://buymeacoffee.com/binoycherian") }
-                    .background(Panel, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                color = Green,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("Optional support · Thank you!", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
-        }
-    }
-}
+
 
 @Composable
 private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
