@@ -5,7 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
+import android.os.Looper
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlin.math.roundToInt
 
 private val Night = Color(0xFF080C0A)
@@ -40,8 +45,14 @@ private val Panel = Color(0xFF121A16)
 private val Green = Color(0xFF69E6A4)
 private val Muted = Color(0xFF91A198)
 
-class MainActivity : ComponentActivity(), LocationListener {
+class MainActivity : ComponentActivity() {
     private lateinit var locationManager: LocationManager
+    private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            result.locations.forEach { onLocationChanged(it) }
+        }
+    }
     private var speedMps by mutableStateOf(0f)
     private var maxSpeedMps by mutableStateOf(0f)
     private var averageMps by mutableStateOf(0f)
@@ -76,6 +87,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         savedInstanceState?.let { state ->
             maxSpeedMps = state.getFloat(KEY_MAX_SPEED, 0f)
             averageMps = state.getFloat(KEY_AVERAGE, 0f)
@@ -206,7 +218,7 @@ class MainActivity : ComponentActivity(), LocationListener {
                 logEvent("GPS is disabled in Android Location settings; tracking not started")
                 return
             }
-            if (tracking) locationManager.removeUpdates(this)
+            if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
             tracking = true
             // Start the trip timer on the first usable GPS fix, not during satellite acquisition.
             activeSessionStartedNanos = null
@@ -214,8 +226,20 @@ class MainActivity : ComponentActivity(), LocationListener {
             freshGpsFix = false
             accuracyMeters = getRecentCachedAccuracy()
             locationCount = 0
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
-            logEvent("GPS update request registered (1 second interval)")
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
+                .setMinUpdateIntervalMillis(500L)
+                // Deliver early fixes; weak positions remain display-only until accuracy is <=20 m.
+                .setWaitForAccurateLocation(false)
+                .setMaxUpdateDelayMillis(0L)
+                .build()
+            fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+                .addOnFailureListener { error ->
+                    logEvent("ERROR requesting fused location updates: ${error.javaClass.simpleName}: ${error.message}")
+                    tracking = false
+                    wantsTracking = false
+                    activeSessionStartedNanos = null
+                }
+            logEvent("High-accuracy fused location request registered (1 second interval; early fixes enabled)")
         } catch (e: SecurityException) {
             tracking = false
             wantsTracking = false
@@ -236,7 +260,7 @@ class MainActivity : ComponentActivity(), LocationListener {
         activeSessionStartedNanos?.let { start -> totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9 }
         activeSessionStartedNanos = null
         averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
-        if (::locationManager.isInitialized) runCatching { locationManager.removeUpdates(this) }
+        if (::fusedLocationClient.isInitialized) runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         lastLocation = null
         speedMps = 0f
     }
@@ -252,20 +276,18 @@ class MainActivity : ComponentActivity(), LocationListener {
         activeSessionStartedNanos = null
     }
 
-    override fun onLocationChanged(location: Location) {
+    private fun onLocationChanged(location: Location) {
         if (!tracking) return
         locationCount++
-        if (location.hasAccuracy() && location.accuracy > 50f) {
-            // Drop the stale anchor too: the next good fix must start a fresh segment.
-            accuracyMeters = null
+        val fixAgeSeconds = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000_000.0
+        if (!TripMath.isUsableMeasurementFix(location.accuracy.takeIf { location.hasAccuracy() }, fixAgeSeconds)) {
+            accuracyMeters = location.accuracy.takeIf { location.hasAccuracy() }
             freshGpsFix = false
             speedMps = 0f
             lastLocation = null
-            // Format and store diagnostics only occasionally when GPS quality is poor.
             if (locationCount == 1 || locationCount % 10 == 0) {
-                val accuracy = String.format(Locale.US, "%.1f m", location.accuracy)
-                val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s", location.speed) else "not provided"
-                logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed; waiting for a fresh accurate fix")
+                val accuracy = accuracyMeters?.let { String.format(Locale.US, "%.1f m", it) } ?: "unknown"
+                logEvent("Location #$locationCount not measurement-grade: accuracy=$accuracy; waiting for <=20 m")
             }
             return
         }
@@ -355,34 +377,6 @@ class MainActivity : ComponentActivity(), LocationListener {
         }
     }
 
-    @Deprecated("Deprecated in Android API")
-    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
-        logEvent("Provider status: provider=$provider status=$status")
-    }
-    override fun onProviderEnabled(provider: String) {
-        logEvent("Provider enabled: $provider")
-        if (provider == LocationManager.GPS_PROVIDER) {
-            gpsProviderEnabled = true
-            if (wantsTracking && hasFineLocationPermission()) {
-                logEvent("GPS enabled; resuming requested tracking")
-                beginLocationUpdates()
-            }
-        }
-    }
-    override fun onProviderDisabled(provider: String) {
-        if (provider != LocationManager.GPS_PROVIDER) return
-        accuracyMeters = null
-        freshGpsFix = false
-        gpsProviderEnabled = false
-        speedMps = 0f
-        tracking = false
-        activeSessionStartedNanos?.let { totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - it) / 1e9 }
-        activeSessionStartedNanos = null
-        averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
-        runCatching { locationManager.removeUpdates(this) }
-        logEvent("WARNING: provider disabled: $provider; will resume if GPS is re-enabled")
-    }
-
     override fun onResume() {
         super.onResume()
         if (!::locationManager.isInitialized) return
@@ -412,7 +406,7 @@ class MainActivity : ComponentActivity(), LocationListener {
             speedMps = 0f
             lastLocation = null
             // Unregister even if our local tracking flag is already false, to guard against stale callbacks.
-            runCatching { locationManager.removeUpdates(this) }
+            runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         }
         super.onStop()
     }
@@ -429,7 +423,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     }
 
     override fun onDestroy() {
-        if (::locationManager.isInitialized) runCatching { locationManager.removeUpdates(this) }
+        if (::fusedLocationClient.isInitialized) runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         super.onDestroy()
     }
 
@@ -486,7 +480,7 @@ private fun SpeedometerScreen(
                     !tracking -> " GPS READY · PRESS START"
                     gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " GPS LOCKED  ·  $accuracy"
                     gpsReady -> " GPS WEAK SIGNAL  ·  $accuracy"
-                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  CACHED $accuracy"
+                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  SIGNAL $accuracy"
                     else -> " GPS SEARCHING · TRY OPEN SKY"
                 }
                 Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)

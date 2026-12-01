@@ -50,6 +50,11 @@ internal object TripMath {
         return true
     }
 
+    /** Only measurement-grade positions may drive speed, distance, and trip timing. */
+    fun isUsableMeasurementFix(accuracyMeters: Float?, ageSeconds: Double): Boolean =
+        accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters in 0f..20f &&
+            ageSeconds.isFinite() && ageSeconds in 0.0..10.0
+
     fun isValidSegment(seconds: Double, meters: Float): Boolean =
         seconds.isFinite() && meters.isFinite() &&
             seconds in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS &&
