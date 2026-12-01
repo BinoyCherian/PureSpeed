@@ -90,4 +90,37 @@ class TripMathTest {
         assertEquals(0f, TripMath.averageSpeedMetersPerSecond(Float.NaN, 10.0), 0f)
         assertEquals(0f, TripMath.averageSpeedMetersPerSecond(Float.MAX_VALUE, 0.2), 0f)
     }
+
+    @Test fun rejectsPhysicallyImpossibleDistanceJumps() {
+        assertFalse(TripMath.isValidDistanceSegment(1.0, 100f, 3f, 3f))
+        assertFalse(TripMath.isValidDistanceSegment(0.2, 20f, 3f, 3f))
+    }
+
+    @Test fun rejectsStationaryGpsDriftWithinAccuracyNoise() {
+        assertFalse(TripMath.isValidDistanceSegment(1.0, 2f, 5f, 5f))
+        assertTrue(TripMath.isValidDistanceSegment(1.0, 20f, 5f, 5f))
+    }
+
+    @Test fun rejectsDistanceSegmentsWithInvalidAccuracy() {
+        assertFalse(TripMath.isValidDistanceSegment(1.0, 10f, Float.NaN, 5f))
+        assertFalse(TripMath.isValidDistanceSegment(1.0, 10f, -1f, 5f))
+    }
+
+    @Test fun acceptsRapidDecelerationDuringHardBraking() {
+        assertTrue(TripMath.isReliableSpeed(0f, 1f, 20f, 1.0))
+        assertTrue(TripMath.isReliableSpeed(5f, 1f, 25f, 1.0))
+    }
+
+    @Test fun rejectsImplausibleAccelerationAndBadSpeedAccuracy() {
+        assertFalse(TripMath.isReliableSpeed(40f, 1f, 5f, 1.0))
+        assertFalse(TripMath.isReliableSpeed(0f, 6f, 20f, 1.0))
+    }
+
+    @Test fun choosesBestEligibleCachedAccuracyInsteadOfBlindGpsPriority() {
+        assertEquals(8f, TripMath.selectCachedAccuracy(40f, 2.0, 8f, 1.0)!!, 0f)
+        assertEquals(12f, TripMath.selectCachedAccuracy(12f, 2.0, 5f, 31.0)!!, 0f)
+        assertEquals(5f, TripMath.selectCachedAccuracy(null, null, 5f, 2.0)!!, 0f)
+        assertNull(TripMath.selectCachedAccuracy(10f, 31.0, 20f, 40.0))
+    }
+
 }

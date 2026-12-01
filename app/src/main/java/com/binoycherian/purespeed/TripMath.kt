@@ -37,7 +37,12 @@ internal object TripMath {
             if (!elapsedSeconds.isFinite() ||
                 elapsedSeconds !in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS
             ) return false
-            val maximumChange = (12.0 * elapsedSeconds + 3.0).toFloat()
+            // Permit stronger deceleration than acceleration so genuine braking is not frozen out.
+            val maximumChange = if (speedMetersPerSecond < previousSpeedMetersPerSecond) {
+                20.0 * elapsedSeconds + 3.0
+            } else {
+                12.0 * elapsedSeconds + 3.0
+            }.toFloat()
             if (kotlin.math.abs(speedMetersPerSecond - previousSpeedMetersPerSecond) > maximumChange) {
                 return false
             }
@@ -49,6 +54,41 @@ internal object TripMath {
         seconds.isFinite() && meters.isFinite() &&
             seconds in MIN_SEGMENT_SECONDS..MAX_SEGMENT_SECONDS &&
             meters >= 0f && meters < MAX_SEGMENT_METERS
+
+    fun isValidDistanceSegment(
+        seconds: Double,
+        meters: Float,
+        previousAccuracyMeters: Float?,
+        currentAccuracyMeters: Float?
+    ): Boolean {
+        if (!isValidSegment(seconds, meters) || meters / seconds > 70.0) return false
+        val accuracies = listOf(previousAccuracyMeters, currentAccuracyMeters).filterNotNull()
+        if (accuracies.any { !it.isFinite() || it < 0f }) return false
+        if (previousAccuracyMeters != null && currentAccuracyMeters != null) {
+            val noiseThreshold = ((previousAccuracyMeters + currentAccuracyMeters) * 0.25f)
+                .coerceIn(1.5f, 8f)
+            if (meters <= noiseThreshold) return false
+        }
+        return true
+    }
+
+    fun selectCachedAccuracy(
+        gpsAccuracyMeters: Float?,
+        gpsAgeSeconds: Double?,
+        networkAccuracyMeters: Float?,
+        networkAgeSeconds: Double?
+    ): Float? {
+        fun eligible(accuracy: Float?, age: Double?): Pair<Float, Double>? {
+            if (accuracy == null || age == null || !accuracy.isFinite() ||
+                accuracy !in 0f..100f || !age.isFinite() || age !in 0.0..30.0
+            ) return null
+            return accuracy to age
+        }
+        return listOfNotNull(
+            eligible(gpsAccuracyMeters, gpsAgeSeconds),
+            eligible(networkAccuracyMeters, networkAgeSeconds)
+        ).minWithOrNull(compareBy<Pair<Float, Double>> { it.first }.thenBy { it.second })?.first
+    }
 
     fun averageSpeedMetersPerSecond(distanceMeters: Float, activeSeconds: Double): Float {
         if (!distanceMeters.isFinite() || distanceMeters <= 0f ||
