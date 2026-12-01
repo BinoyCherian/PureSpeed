@@ -550,7 +550,9 @@ private fun AboutScreen(onBack: () -> Unit) {
             Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
             Spacer(Modifier.height(24.dp))
             Spacer(Modifier.weight(1f))
-
+        }
+    }
+}
 
 @Composable
 private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
