@@ -279,7 +279,8 @@ class MainActivity : ComponentActivity() {
     private fun onLocationChanged(location: Location) {
         if (!tracking) return
         locationCount++
-        if (!TripMath.isUsableMeasurementAccuracy(location.accuracy.takeIf { location.hasAccuracy() })) {
+        val fixAgeSeconds = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000_000.0
+        if (!TripMath.isUsableMeasurementFix(location.accuracy.takeIf { location.hasAccuracy() }, fixAgeSeconds)) {
             accuracyMeters = location.accuracy.takeIf { location.hasAccuracy() }
             freshGpsFix = false
             speedMps = 0f
@@ -287,20 +288,6 @@ class MainActivity : ComponentActivity() {
             if (locationCount == 1 || locationCount % 10 == 0) {
                 val accuracy = accuracyMeters?.let { String.format(Locale.US, "%.1f m", it) } ?: "unknown"
                 logEvent("Location #$locationCount not measurement-grade: accuracy=$accuracy; waiting for <=20 m")
-            }
-            return
-        }
-        if (location.hasAccuracy() && location.accuracy > 50f) {
-            // Drop the stale anchor too: the next good fix must start a fresh segment.
-            accuracyMeters = null
-            freshGpsFix = false
-            speedMps = 0f
-            lastLocation = null
-            // Format and store diagnostics only occasionally when GPS quality is poor.
-            if (locationCount == 1 || locationCount % 10 == 0) {
-                val accuracy = String.format(Locale.US, "%.1f m", location.accuracy)
-                val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s", location.speed) else "not provided"
-                logEvent("Location #$locationCount REJECTED: accuracy=$accuracy; rawSpeed=$rawSpeed; waiting for a fresh accurate fix")
             }
             return
         }
