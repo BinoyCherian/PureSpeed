@@ -436,7 +436,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::locationManager.isInitialized) runCatching { locationManager.removeUpdates(this) }
+        if (::fusedLocationClient.isInitialized) runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         super.onDestroy()
     }
 
@@ -493,7 +493,7 @@ private fun SpeedometerScreen(
                     !tracking -> " GPS READY · PRESS START"
                     gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " GPS LOCKED  ·  $accuracy"
                     gpsReady -> " GPS WEAK SIGNAL  ·  $accuracy"
-                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  CACHED $accuracy"
+                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  SIGNAL $accuracy"
                     else -> " GPS SEARCHING · TRY OPEN SKY"
                 }
                 Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
