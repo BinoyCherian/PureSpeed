@@ -163,15 +163,21 @@ class MainActivity : ComponentActivity(), LocationListener {
     /** Recent cached accuracy is UI-only; never used as a trip calculation anchor. */
     private fun getRecentCachedAccuracy(): Float? {
         val now = SystemClock.elapsedRealtimeNanos()
-        val cached = runCatching {
-            locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        }.getOrNull() ?: return null
-        if (!cached.hasAccuracy() || cached.accuracy > 100f) return null
-        val ageNanos = now - cached.elapsedRealtimeNanos
-        if (ageNanos < 0 || ageNanos > 30_000_000_000L) return null
-        logEvent("Recent cached fix for display only: accuracy=${cached.accuracy} m; age=${ageNanos / 1_000_000_000.0}s")
-        return cached.accuracy
+        fun cachedFix(provider: String): Pair<Float, Double>? {
+            val cached = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+                ?: return null
+            if (!cached.hasAccuracy()) return null
+            val ageNanos = now - cached.elapsedRealtimeNanos
+            if (ageNanos < 0L) return null
+            return cached.accuracy to (ageNanos / 1_000_000_000.0)
+        }
+        val gps = cachedFix(LocationManager.GPS_PROVIDER)
+        val network = cachedFix(LocationManager.NETWORK_PROVIDER)
+        val selected = TripMath.selectCachedAccuracy(
+            gps?.first, gps?.second, network?.first, network?.second
+        ) ?: return null
+        logEvent("Recent cached fix for display only: selected accuracy=$selected m; GPS age=${gps?.second}; network age=${network?.second}")
+        return selected
     }
 
     private fun beginLocationUpdates() {
@@ -202,7 +208,8 @@ class MainActivity : ComponentActivity(), LocationListener {
             }
             if (tracking) locationManager.removeUpdates(this)
             tracking = true
-            if (activeSessionStartedNanos == null) activeSessionStartedNanos = SystemClock.elapsedRealtimeNanos()
+            // Start the trip timer on the first usable GPS fix, not during satellite acquisition.
+            activeSessionStartedNanos = null
             lastLocation = null
             freshGpsFix = false
             accuracyMeters = getRecentCachedAccuracy()
@@ -264,6 +271,10 @@ class MainActivity : ComponentActivity(), LocationListener {
         }
         accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
         freshGpsFix = true
+        if (activeSessionStartedNanos == null) {
+            activeSessionStartedNanos = SystemClock.elapsedRealtimeNanos()
+            logEvent("Trip timer started on first usable GPS fix")
+        }
 
         val previous = lastLocation
         val elapsedSeconds = previous?.let {
@@ -301,7 +312,8 @@ class MainActivity : ComponentActivity(), LocationListener {
 
         val seconds = elapsedSeconds ?: 0.0
         val metres = previous.distanceTo(location)
-        if (TripMath.isValidSegment(seconds, metres)) {
+        val previousAccuracy = previous.takeIf { it.hasAccuracy() }?.accuracy
+        if (TripMath.isValidDistanceSegment(seconds, metres, previousAccuracy, accuracyMeters)) {
             distanceMeters += metres
             val activeSeconds = totalActiveSeconds + (activeSessionStartedNanos?.let {
                 (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
@@ -319,10 +331,14 @@ class MainActivity : ComponentActivity(), LocationListener {
                     speedMps = segmentSpeed
                     if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
                 } else {
+                    speedMps = 0f
                     if (locationCount % 10 == 0) {
                         logEvent("Location #$locationCount derived speed rejected as implausible: ${String.format(Locale.US, "%.1f km/h", segmentSpeed * 3.6f)}")
                     }
                 }
+            } else if (providerSpeed == null) {
+                // Do not keep displaying an old speed when neither source produced a usable reading.
+                speedMps = 0f
             }
             lastLocation = location
             // Successful fixes update the speedometer and trip metrics without diagnostic allocations.
