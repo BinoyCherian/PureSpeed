@@ -116,6 +116,15 @@ class TripMathTest {
         assertFalse(TripMath.isReliableSpeed(0f, 6f, 20f, 1.0))
     }
 
+    @Test fun onlyMeasurementGradeAccuracyCanDriveTripMetrics() {
+        assertTrue(TripMath.isUsableMeasurementAccuracy(0f))
+        assertTrue(TripMath.isUsableMeasurementAccuracy(20f))
+        assertFalse(TripMath.isUsableMeasurementAccuracy(20.1f))
+        assertFalse(TripMath.isUsableMeasurementAccuracy(50f))
+        assertFalse(TripMath.isUsableMeasurementAccuracy(Float.NaN))
+        assertFalse(TripMath.isUsableMeasurementAccuracy(null))
+    }
+
     @Test fun choosesBestEligibleCachedAccuracyInsteadOfBlindGpsPriority() {
         assertEquals(8f, TripMath.selectCachedAccuracy(40f, 2.0, 8f, 1.0)!!, 0f)
         assertEquals(12f, TripMath.selectCachedAccuracy(12f, 2.0, 5f, 31.0)!!, 0f)
