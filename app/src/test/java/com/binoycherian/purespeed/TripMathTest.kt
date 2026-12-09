@@ -116,15 +116,25 @@ class TripMathTest {
         assertFalse(TripMath.isReliableSpeed(0f, 6f, 20f, 1.0))
     }
 
-    @Test fun onlyFreshMeasurementGradeFixesCanDriveTripMetrics() {
-        assertTrue(TripMath.isUsableMeasurementFix(0f, 0.0))
-        assertTrue(TripMath.isUsableMeasurementFix(20f, 10.0))
-        assertFalse(TripMath.isUsableMeasurementFix(20.1f, 1.0))
-        assertFalse(TripMath.isUsableMeasurementFix(50f, 1.0))
-        assertFalse(TripMath.isUsableMeasurementFix(Float.NaN, 1.0))
-        assertFalse(TripMath.isUsableMeasurementFix(null, 1.0))
-        assertFalse(TripMath.isUsableMeasurementFix(5f, 10.1))
-        assertFalse(TripMath.isUsableMeasurementFix(5f, -0.1))
+    @Test fun onlyFreshAccuratePositionsCanDriveDistance() {
+        assertTrue(TripMath.isUsablePositionFix(0f, 0.0))
+        assertTrue(TripMath.isUsablePositionFix(20f, 10.0))
+        assertFalse(TripMath.isUsablePositionFix(20.1f, 1.0))
+        assertFalse(TripMath.isUsablePositionFix(50f, 1.0))
+        assertFalse(TripMath.isUsablePositionFix(Float.NaN, 1.0))
+        assertFalse(TripMath.isUsablePositionFix(null, 1.0))
+        assertFalse(TripMath.isUsablePositionFix(5f, 10.1))
+        assertFalse(TripMath.isUsablePositionFix(5f, -0.1))
+    }
+
+    @Test fun speedFreshnessIsIndependentOfHorizontalAccuracy() {
+        assertTrue(TripMath.isFreshSpeedFix(0.0))
+        assertTrue(TripMath.isFreshSpeedFix(1.0))
+        assertTrue(TripMath.isFreshSpeedFix(3.0))
+        assertFalse(TripMath.isFreshSpeedFix(3.01))
+        assertFalse(TripMath.isFreshSpeedFix(10.0))
+        assertFalse(TripMath.isFreshSpeedFix(-0.1))
+        assertFalse(TripMath.isFreshSpeedFix(Double.NaN))
     }
 
     @Test fun choosesBestEligibleCachedAccuracyInsteadOfBlindGpsPriority() {

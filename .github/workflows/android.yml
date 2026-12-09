@@ -192,7 +192,7 @@ jobs:
           ls -l /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo "KVM device is readable and writable."
-      - name: Install pinned Android SDK command-line tools 22.0 for API 37
+      - name: Install Android SDK command-line tools for API 37
         shell: bash
         run: |
           set -euo pipefail
@@ -213,17 +213,17 @@ jobs:
           ln -s "$TOOLS/22.0" "$TOOLS/latest"
           VERSION="$( "$TOOLS/latest/bin/sdkmanager" --version )"
           echo "Android SDK command-line tools version: $VERSION"
-          # Tools 22.0 correctly parse android-37.0 when creating the API 37 AVD.
+          # Use the pinned tools to create the Android 17 Google APIs system-image AVD.
           case "$VERSION" in
             22.*) ;;
             *) echo "::error::Expected Android SDK command-line tools 22.0; got $VERSION."; exit 1 ;;
           esac
           "$TOOLS/latest/bin/avdmanager" list device > /dev/null
-      - name: Run Android 17 (API 37) emulator UI tests
+      - name: Run Android 17 (API 37, Google APIs image) emulator UI tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'
-          target: default
+          target: google_apis
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
