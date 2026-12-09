@@ -378,7 +378,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!::locationManager.isInitialized) return
-        val deviceLocationEnabled = runCatching { locationManager.isLocationEnabled }.getOrDefault(false)
+        val deviceLocationEnabled = isDeviceLocationEnabled()
         val gpsEnabled = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
         locationEnabled = deviceLocationEnabled
         logEvent("Activity resumed; device Location enabled=" + deviceLocationEnabled + "; GPS provider enabled=" + gpsEnabled + "; wantsTracking=" + wantsTracking)
