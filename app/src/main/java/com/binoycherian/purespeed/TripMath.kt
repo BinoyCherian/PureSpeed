@@ -50,10 +50,14 @@ internal object TripMath {
         return true
     }
 
-    /** Only measurement-grade positions may drive speed, distance, and trip timing. */
-    fun isUsableMeasurementFix(accuracyMeters: Float?, ageSeconds: Double): Boolean =
+    /** Strict position quality gate for distance calculations. */
+    fun isUsablePositionFix(accuracyMeters: Float?, ageSeconds: Double): Boolean =
         accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters in 0f..20f &&
             ageSeconds.isFinite() && ageSeconds in 0.0..10.0
+
+    /** Speed uses its own freshness gate, independent of horizontal accuracy. */
+    fun isFreshSpeedFix(ageSeconds: Double): Boolean =
+        ageSeconds.isFinite() && ageSeconds in 0.0..3.0
 
     fun isValidSegment(seconds: Double, meters: Float): Boolean =
         seconds.isFinite() && meters.isFinite() &&

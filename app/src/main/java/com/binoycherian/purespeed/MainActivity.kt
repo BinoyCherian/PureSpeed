@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Looper
+import android.os.Handler
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
     private var distanceMeters by mutableStateOf(0f)
     private var accuracyMeters by mutableStateOf<Float?>(null)
     private var freshGpsFix by mutableStateOf(false)
-    private var gpsProviderEnabled by mutableStateOf(false)
+    private var locationEnabled by mutableStateOf(false)
     private var tracking by mutableStateOf(false)
     private var mph by mutableStateOf(false)
     private var showLogs by mutableStateOf(false)
@@ -68,6 +69,24 @@ class MainActivity : ComponentActivity() {
     private var activeSessionStartedNanos: Long? = null
     private var wantsTracking = false
     private var locationCount = 0
+    private var lastSpeedFixNanos: Long? = null
+    private val speedStaleHandler = Handler(Looper.getMainLooper())
+    private val speedStaleCheck = object : Runnable {
+        override fun run() {
+            if (!tracking) return
+            val lastFix = lastSpeedFixNanos
+            if (lastFix != null) {
+                val age = (SystemClock.elapsedRealtimeNanos() - lastFix) / 1_000_000_000.0
+                if (!TripMath.isFreshSpeedFix(age)) {
+                    if (speedMps != 0f) logEvent("Speed cleared because its last reliable update is stale")
+                    speedMps = 0f
+                    freshGpsFix = false
+                    lastSpeedFixNanos = null
+                }
+            }
+            speedStaleHandler.postDelayed(this, 1_000L)
+        }
+    }
     private val debugLogs = mutableStateListOf<String>()
 
     private val permissionRequest = registerForActivityResult(
@@ -122,11 +141,11 @@ class MainActivity : ComponentActivity() {
                         distance = if (distanceMeters >= 1000f)
                             String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f)
                         else String.format(Locale.getDefault(), "%.0f m", distanceMeters),
-                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: if (!gpsProviderEnabled) "GPS disabled" else "Waiting for GPS",
+                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: if (!locationEnabled) "Location disabled" else "Waiting for location",
                         unit = if (mph) "MPH" else "KM/H",
                         tracking = tracking,
                         gpsReady = freshGpsFix,
-                        gpsEnabled = gpsProviderEnabled,
+                        gpsEnabled = locationEnabled,
                         onToggleUnit = { mph = !mph },
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
                         onReset = { resetTrip() },
@@ -148,7 +167,8 @@ class MainActivity : ComponentActivity() {
         val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val gps = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
-        val header = "PureSpeed diagnostic log\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nGPS provider enabled: $gps\nTracking: $tracking\n"
+        val location = isDeviceLocationEnabled()
+        val header = "PureSpeed diagnostic log\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nDevice Location enabled: $location; GPS provider enabled: $gps\nTracking: $tracking\n"
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("PureSpeed logs", header + "\n" + debugLogs.joinToString("\n")))
         Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
@@ -158,6 +178,15 @@ class MainActivity : ComponentActivity() {
 
     private fun hasFineLocationPermission(): Boolean =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** LocationManager.isLocationEnabled was added in API 28; support our API 26 minimum. */
+    private fun isDeviceLocationEnabled(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT >= 28) return locationManager.isLocationEnabled
+        return runCatching {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+    }
 
     private fun requestTracking() {
         logEvent("START pressed")
@@ -171,84 +200,79 @@ class MainActivity : ComponentActivity() {
         } else beginLocationUpdates()
     }
 
-    /** Recent cached accuracy is UI-only; never used as a trip calculation anchor. */
-    private fun getRecentCachedAccuracy(): Float? {
-        val now = SystemClock.elapsedRealtimeNanos()
-        fun cachedFix(provider: String): Pair<Float, Double>? {
-            val cached = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
-                ?: return null
-            if (!cached.hasAccuracy()) return null
-            val ageNanos = now - cached.elapsedRealtimeNanos
-            if (ageNanos < 0L) return null
-            return cached.accuracy to (ageNanos / 1_000_000_000.0)
-        }
-        val gps = cachedFix(LocationManager.GPS_PROVIDER)
-        val network = cachedFix(LocationManager.NETWORK_PROVIDER)
-        val selected = TripMath.selectCachedAccuracy(
-            gps?.first, gps?.second, network?.first, network?.second
-        ) ?: return null
-        logEvent("Recent cached fix for display only: selected accuracy=$selected m; GPS age=${gps?.second}; network age=${network?.second}")
-        return selected
+    /** Cached fused position is for immediate UI context only, never a trip anchor. */
+    private fun showRecentFusedLocation() {
+        fusedLocationClient.lastLocation.addOnSuccessListener { cached ->
+            if (!tracking || locationCount > 0 || freshGpsFix || cached == null) return@addOnSuccessListener
+            val age = (SystemClock.elapsedRealtimeNanos() - cached.elapsedRealtimeNanos) / 1_000_000_000.0
+            val accuracy = cached.takeIf { it.hasAccuracy() }?.accuracy
+            if (age.isFinite() && age in 0.0..30.0 && accuracy != null && accuracy.isFinite() && accuracy in 0f..100f) {
+                accuracyMeters = accuracy
+                logEvent("Fused cached position for display only: accuracy=" + String.format(Locale.US, "%.1f m", accuracy) + "; age=" + String.format(Locale.US, "%.1f s", age))
+            }
+        }.addOnFailureListener { logEvent("Fused cached position unavailable: " + it.javaClass.simpleName) }
     }
 
     private fun beginLocationUpdates() {
         try {
-            val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            val gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-            gpsProviderEnabled = gpsEnabled
-            logEvent("Starting location updates; finePermission=$fine; GPS provider enabled=$gpsEnabled")
-            if (!fine) {
+            val fine = hasFineLocationPermission()
+            val gpsEnabled = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+            val deviceLocationEnabled = isDeviceLocationEnabled()
+            locationEnabled = deviceLocationEnabled
+            logEvent("Starting fused updates; finePermission=" + fine + "; deviceLocationEnabled=" + deviceLocationEnabled + "; GPS provider enabled=" + gpsEnabled)
+            if (!fine || !deviceLocationEnabled) {
                 tracking = false
                 wantsTracking = false
                 activeSessionStartedNanos = null
                 accuracyMeters = null
                 speedMps = 0f
                 lastLocation = null
-                logEvent("Precise location permission is required; approximate location is not sufficient")
-                Toast.makeText(this, "Allow precise location to use PureSpeed", Toast.LENGTH_LONG).show()
-                return
-            }
-            if (!gpsEnabled) {
-                tracking = false
-                activeSessionStartedNanos = null
-                accuracyMeters = null
-                speedMps = 0f
-                lastLocation = null
-                logEvent("GPS is disabled in Android Location settings; tracking not started")
+                logEvent(if (!fine) "Precise location permission is required" else "Android Location setting is off")
+                Toast.makeText(this, if (!fine) "Allow precise location to use PureSpeed" else "Turn on Location to use PureSpeed", Toast.LENGTH_LONG).show()
                 return
             }
             if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
+            speedStaleHandler.removeCallbacks(speedStaleCheck)
             tracking = true
-            // Start the trip timer on the first usable GPS fix, not during satellite acquisition.
             activeSessionStartedNanos = null
             lastLocation = null
+            lastSpeedFixNanos = null
             freshGpsFix = false
-            accuracyMeters = getRecentCachedAccuracy()
+            speedMps = 0f
+            accuracyMeters = null
             locationCount = 0
+            showRecentFusedLocation()
+            fusedLocationClient.locationAvailability.addOnSuccessListener {
+                logEvent("Fused location availability: " + it.isLocationAvailable)
+            }.addOnFailureListener { logEvent("Fused availability check failed: " + it.javaClass.simpleName) }
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
                 .setMinUpdateIntervalMillis(500L)
-                // Deliver early fixes; weak positions remain display-only until accuracy is <=20 m.
                 .setWaitForAccurateLocation(false)
                 .setMaxUpdateDelayMillis(0L)
                 .build()
             fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
-                .addOnFailureListener { error ->
-                    logEvent("ERROR requesting fused location updates: ${error.javaClass.simpleName}: ${error.message}")
+                .addOnFailureListener {
+                    logEvent("ERROR requesting fused updates: " + it.javaClass.simpleName + ": " + it.message)
                     tracking = false
                     wantsTracking = false
                     activeSessionStartedNanos = null
+                    speedStaleHandler.removeCallbacks(speedStaleCheck)
                 }
-            logEvent("High-accuracy fused location request registered (1 second interval; early fixes enabled)")
+            speedStaleHandler.postDelayed(speedStaleCheck, 1_000L)
+            logEvent("High-accuracy fused request registered; early fixes enabled")
         } catch (e: SecurityException) {
             tracking = false
             wantsTracking = false
             activeSessionStartedNanos = null
-            logEvent("ERROR registering GPS updates: SecurityException: ${e.message}")
+            speedStaleHandler.removeCallbacks(speedStaleCheck)
+            logEvent("ERROR registering fused updates: SecurityException: " + e.message)
             Toast.makeText(this, "Location access is required to track speed", Toast.LENGTH_LONG).show()
         } catch (e: IllegalArgumentException) {
             tracking = false
+            wantsTracking = false
             activeSessionStartedNanos = null
-            logEvent("ERROR registering GPS updates: IllegalArgumentException: ${e.message}")
+            speedStaleHandler.removeCallbacks(speedStaleCheck)
+            logEvent("ERROR registering fused updates: IllegalArgumentException: " + e.message)
         }
     }
 
@@ -256,6 +280,9 @@ class MainActivity : ComponentActivity() {
         logEvent("PAUSE pressed")
         tracking = false
         wantsTracking = false
+        speedStaleHandler.removeCallbacks(speedStaleCheck)
+        lastSpeedFixNanos = null
+        freshGpsFix = false
         activeSessionStartedNanos?.let { start -> totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9 }
         activeSessionStartedNanos = null
         averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
@@ -278,113 +305,84 @@ class MainActivity : ComponentActivity() {
     private fun onLocationChanged(location: Location) {
         if (!tracking) return
         locationCount++
-        val fixAgeSeconds = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000_000.0
-        if (!TripMath.isUsableMeasurementFix(location.accuracy.takeIf { location.hasAccuracy() }, fixAgeSeconds)) {
-            accuracyMeters = location.accuracy.takeIf { location.hasAccuracy() }
-            freshGpsFix = false
-            speedMps = 0f
-            lastLocation = null
-            if (locationCount == 1 || locationCount % 10 == 0) {
-                val accuracy = accuracyMeters?.let { String.format(Locale.US, "%.1f m", it) } ?: "unknown"
-                logEvent("Location #$locationCount not measurement-grade: accuracy=$accuracy; waiting for <=20 m")
-            }
-            return
-        }
-        accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
-        freshGpsFix = true
-        if (activeSessionStartedNanos == null) {
-            activeSessionStartedNanos = SystemClock.elapsedRealtimeNanos()
-            logEvent("Trip timer started on first usable GPS fix")
-        }
+        val now = SystemClock.elapsedRealtimeNanos()
+        val age = (now - location.elapsedRealtimeNanos) / 1_000_000_000.0
+        val horizontalAccuracy = location.accuracy.takeIf { location.hasAccuracy() }
+        val speedAccuracy = if (android.os.Build.VERSION.SDK_INT >= 26 && location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null
 
-        val previous = lastLocation
-        val elapsedSeconds = previous?.let {
-            (location.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000.0
-        }
-        val candidateSpeed = if (location.hasSpeed()) {
-            TripMath.validSpeedMetersPerSecond(location.speed)
-        } else null
-        val speedAccuracy = if (android.os.Build.VERSION.SDK_INT >= 26 && location.hasSpeedAccuracy()) {
-            location.speedAccuracyMetersPerSecond
-        } else null
+        // A weak horizontal position does not invalidate an independently accurate speed reading.
+        val candidateSpeed = if (location.hasSpeed()) TripMath.validSpeedMetersPerSecond(location.speed) else null
+        val previousSpeedAge = lastSpeedFixNanos?.let { (now - it) / 1_000_000_000.0 }
         val providerSpeed = candidateSpeed?.takeIf {
-            TripMath.isReliableSpeed(
-                speedMetersPerSecond = it,
-                speedAccuracyMetersPerSecond = speedAccuracy,
-                previousSpeedMetersPerSecond = speedMps.takeIf { previous != null && locationCount > 1 },
-                elapsedSeconds = elapsedSeconds
+            TripMath.isFreshSpeedFix(age) && TripMath.isReliableSpeed(
+                it, speedAccuracy, speedMps.takeIf { lastSpeedFixNanos != null }, previousSpeedAge
             )
-        }
-        if (candidateSpeed != null && providerSpeed == null && locationCount % 10 == 0) {
-            logEvent("Location #$locationCount speed rejected by plausibility/accuracy filter: speed=${String.format(Locale.US, "%.2f m/s", candidateSpeed)}; speedAccuracy=$speedAccuracy")
         }
         if (providerSpeed != null) {
             speedMps = providerSpeed
+            lastSpeedFixNanos = now
+            freshGpsFix = true
             if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+            if (activeSessionStartedNanos == null) {
+                activeSessionStartedNanos = now
+                logEvent("Trip timer started on first reliable speed fix")
+            }
         }
 
-        if (previous == null) {
-            val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
-            val rawSpeed = if (location.hasSpeed()) String.format(Locale.US, "%.2f m/s", location.speed) else "not provided"
-            logEvent("First location #$locationCount: accuracy=$accuracy; rawSpeed=$rawSpeed")
-            lastLocation = location
-            return
-        }
-
-        val seconds = elapsedSeconds ?: 0.0
-        val metres = previous.distanceTo(location)
-        val previousAccuracy = previous.takeIf { it.hasAccuracy() }?.accuracy
-        if (TripMath.isValidDistanceSegment(seconds, metres, previousAccuracy, accuracyMeters)) {
-            distanceMeters += metres
-            val activeSeconds = totalActiveSeconds + (activeSessionStartedNanos?.let {
-                (SystemClock.elapsedRealtimeNanos() - it) / 1_000_000_000.0
-            } ?: 0.0)
-            averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
-            if (providerSpeed == null && seconds > 0 && accuracyMeters != null && accuracyMeters!! <= 20f) {
-                val segmentSpeed = (metres / seconds).toFloat().coerceAtLeast(0f)
-                if (TripMath.isReliableSpeed(
-                        speedMetersPerSecond = segmentSpeed,
-                        speedAccuracyMetersPerSecond = null,
-                        previousSpeedMetersPerSecond = speedMps.takeIf { locationCount > 2 },
-                        elapsedSeconds = seconds
-                    )
-                ) {
-                    speedMps = segmentSpeed
-                    if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
-                } else {
-                    speedMps = 0f
-                    if (locationCount % 10 == 0) {
-                        logEvent("Location #$locationCount derived speed rejected as implausible: ${String.format(Locale.US, "%.1f km/h", segmentSpeed * 3.6f)}")
+        if (TripMath.isUsablePositionFix(horizontalAccuracy, age)) {
+            accuracyMeters = horizontalAccuracy
+            freshGpsFix = true
+            if (activeSessionStartedNanos == null) {
+                activeSessionStartedNanos = now
+                logEvent("Trip timer started on first accurate position fix")
+            }
+            val previous = lastLocation
+            if (previous == null) {
+                lastLocation = location
+            } else {
+                val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
+                val metres = previous.distanceTo(location)
+                val previousAccuracy = previous.takeIf { it.hasAccuracy() }?.accuracy
+                if (TripMath.isValidDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)) {
+                    distanceMeters += metres
+                    val activeSeconds = totalActiveSeconds + ((now - (activeSessionStartedNanos ?: now)) / 1_000_000_000.0)
+                    averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
+                    if (providerSpeed == null && seconds > 0.0) {
+                        val derived = (metres / seconds).toFloat().coerceAtLeast(0f)
+                        if (TripMath.isReliableSpeed(derived, null, speedMps.takeIf { lastSpeedFixNanos != null }, previousSpeedAge)) {
+                            speedMps = derived
+                            lastSpeedFixNanos = now
+                            if (derived > maxSpeedMps) maxSpeedMps = derived
+                        }
                     }
                 }
-            } else if (providerSpeed == null) {
-                // Do not keep displaying an old speed when neither source produced a usable reading.
-                speedMps = 0f
+                lastLocation = location
             }
-            lastLocation = location
-            // Successful fixes update the speedometer and trip metrics without diagnostic allocations.
         } else {
-            // Always re-anchor after a rejected segment (large jump, stale or invalid timestamp).
-            // Otherwise one bad fix can poison distance calculations for subsequent good fixes.
-            lastLocation = location
-            if (providerSpeed == null) speedMps = 0f
-            if (locationCount % 10 == 0) {
-                val accuracy = if (location.hasAccuracy()) String.format(Locale.US, "%.1f m", location.accuracy) else "not provided"
-                val delta = String.format(Locale.US, "%.2f s / %.1f m", seconds, metres)
-                logEvent("Location #$locationCount NOT USED for distance; anchor refreshed: accuracy=$accuracy; delta=$delta")
-            }
+            // Weak/stale positions are never used for distance or as a future distance anchor.
+            accuracyMeters = horizontalAccuracy
+            lastLocation = null
+            if (providerSpeed == null && lastSpeedFixNanos == null) freshGpsFix = false
+        }
+
+        if (locationCount == 1 || locationCount % 10 == 0) {
+            logEvent("Location diagnostics: age=" + String.format(Locale.US, "%.2f s", age) +
+                "; horizontalAccuracy=" + (horizontalAccuracy?.let { String.format(Locale.US, "%.1f m", it) } ?: "not provided") +
+                "; speed=" + (candidateSpeed?.let { String.format(Locale.US, "%.2f m/s", it) } ?: "not provided") +
+                "; speedAccuracy=" + (speedAccuracy?.let { String.format(Locale.US, "%.2f m/s", it) } ?: "not provided") +
+                "; speedAccepted=" + (providerSpeed != null) +
+                "; positionAccepted=" + TripMath.isUsablePositionFix(horizontalAccuracy, age))
         }
     }
 
     override fun onResume() {
         super.onResume()
         if (!::locationManager.isInitialized) return
-        val gpsEnabled = runCatching {
-            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-        }.getOrDefault(false)
-        gpsProviderEnabled = gpsEnabled
-        logEvent("Activity resumed; GPS provider enabled=$gpsEnabled; wantsTracking=$wantsTracking")
-        if (gpsEnabled && wantsTracking && hasFineLocationPermission() && !tracking) {
+        val deviceLocationEnabled = runCatching { locationManager.isLocationEnabled }.getOrDefault(false)
+        val gpsEnabled = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+        locationEnabled = deviceLocationEnabled
+        logEvent("Activity resumed; device Location enabled=" + deviceLocationEnabled + "; GPS provider enabled=" + gpsEnabled + "; wantsTracking=" + wantsTracking)
+        if (deviceLocationEnabled && wantsTracking && hasFineLocationPermission() && !tracking) {
             logEvent("Resuming requested GPS tracking after returning to app")
             beginLocationUpdates()
         }
@@ -392,6 +390,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         // PureSpeed is foreground-only: never keep GPS registered after the UI is no longer visible.
+        speedStaleHandler.removeCallbacks(speedStaleCheck)
+        lastSpeedFixNanos = null
         if (::locationManager.isInitialized) {
             if (tracking) {
                 logEvent("App backgrounded; tracking stopped for privacy/battery")
@@ -403,6 +403,7 @@ class MainActivity : ComponentActivity() {
             }
             activeSessionStartedNanos = null
             speedMps = 0f
+            freshGpsFix = false
             lastLocation = null
             // Unregister even if our local tracking flag is already false, to guard against stale callbacks.
             runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
@@ -422,6 +423,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        speedStaleHandler.removeCallbacks(speedStaleCheck)
         if (::fusedLocationClient.isInitialized) runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         super.onDestroy()
     }
@@ -475,12 +477,12 @@ private fun SpeedometerScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("●", color = if (gpsReady) Green else Color(0xFFE6B45C), fontSize = 10.sp)
                 val gpsMessage = when {
-                    !gpsEnabled -> " GPS DISABLED · ENABLE LOCATION"
-                    !tracking -> " GPS READY · PRESS START"
-                    gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " GPS LOCKED  ·  $accuracy"
-                    gpsReady -> " GPS WEAK SIGNAL  ·  $accuracy"
-                    tracking && accuracy.startsWith("±") -> " GPS SEARCHING  ·  SIGNAL $accuracy"
-                    else -> " GPS SEARCHING · TRY OPEN SKY"
+                    !gpsEnabled -> " LOCATION DISABLED · ENABLE LOCATION"
+                    !tracking -> " LOCATION READY · PRESS START"
+                    gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " SIGNAL READY  ·  $accuracy"
+                    gpsReady -> " SPEED READY  ·  $accuracy"
+                    tracking && accuracy.startsWith("±") -> " SEARCHING  ·  SIGNAL $accuracy"
+                    else -> " SEARCHING · TRY OPEN SKY"
                 }
                 Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
             }
