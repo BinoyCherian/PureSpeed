@@ -73,8 +73,8 @@ class MainActivityUiTest {
     }
 
     @Test
-    fun initialGpsStatusIsVisible() {
-        composeRule.onAllNodesWithText("GPS", substring = true).assertCountEquals(1)
+    fun initialLocationStatusIsVisible() {
+        composeRule.onAllNodesWithText("LOCATION", substring = true).assertCountEquals(1)
     }
 
     @Test
