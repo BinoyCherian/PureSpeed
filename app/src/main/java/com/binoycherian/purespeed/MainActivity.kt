@@ -531,71 +531,76 @@ private fun AboutScreen(onBack: () -> Unit) {
                 Text("‹  BACK", modifier = Modifier.clickable(onClick = onBack).padding(vertical = 10.dp),
                     color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.weight(1f))
-            Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "☕ Support PureSpeed",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
-                    }
-                }.padding(8.dp),
-                color = Green,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(22.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(24.dp))
-            Text("Developed by", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(20.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(20.dp))
-            Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "PureSpeed will always be free to use, without advertisements or tracking.",
-                color = Muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 19.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
-            Spacer(Modifier.height(22.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(18.dp))
-            Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Privacy Policy",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
-                    }
-                }.padding(6.dp),
-                color = Green,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                "binoy.cherian.pro@gmail.com",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
-                    }
-                }.padding(6.dp),
-                color = Color.White,
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.weight(1f))
+            // Scrolls on small screens and in landscape; stays centred when everything fits.
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "☕ Support PureSpeed",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
+                        }
+                    }.padding(8.dp),
+                    color = Green,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(24.dp))
+                Text("Developed by", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(20.dp))
+                Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "PureSpeed will always be free to use, without advertisements or tracking.",
+                    color = Muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(18.dp))
+                Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Privacy Policy",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
+                        }
+                    }.padding(6.dp),
+                    color = Green,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "binoy.cherian.pro@gmail.com",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
+                        }
+                    }.padding(6.dp),
+                    color = Color.White,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
