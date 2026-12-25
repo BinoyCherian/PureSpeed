@@ -89,12 +89,12 @@ class MainActivityUiTest {
     }
 
     @Test
-    fun aboutScreenDoesNotShowDonationPromptOrDeveloperEmail() {
+    fun aboutScreenShowsNoAdsPrivacyAndContactDetails() {
         composeRule.onNodeWithText("PURE").performClick()
         composeRule.onNodeWithText("No Ads. Ever.").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Buy me a coffee", substring = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText("Enjoying PureSpeed?", substring = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText("binoy.cherian.pro@gmail.com", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithText("Privacy Policy").assertIsDisplayed()
+        composeRule.onNodeWithText("binoy.cherian.pro@gmail.com").assertIsDisplayed()
+        composeRule.onNodeWithText("☕ Support PureSpeed").assertIsDisplayed()
     }
 
 }
