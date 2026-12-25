@@ -18,6 +18,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -521,88 +527,100 @@ private fun SpeedometerScreen(
 @Composable
 private fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    fun open(action: String, uri: String) {
+        runCatching { context.startActivity(Intent(action, Uri.parse(uri))) }
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹  BACK", modifier = Modifier.clickable(onClick = onBack).padding(vertical = 10.dp),
-                    color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
+                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
             }
-            // Scrolls on small screens and in landscape; stays centred when everything fits.
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-                Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    "☕ Support PureSpeed",
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
+            // Scrolls on small screens and in landscape; the credit sits at the bottom when everything fits.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .heightIn(min = maxHeight),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.height(24.dp))
+                        Box(
+                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(24.dp)).background(Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(painterResource(R.drawable.ic_purespeed_foreground), contentDescription = null,
+                                modifier = Modifier.requiredSize(124.dp))
                         }
-                    }.padding(8.dp),
-                    color = Green,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(22.dp))
-                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-                Spacer(Modifier.height(24.dp))
-                Text("Developed by", color = Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(20.dp))
-                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-                Spacer(Modifier.height(20.dp))
-                Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "PureSpeed will always be free to use, without advertisements or tracking.",
-                    color = Muted,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 19.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
-                Spacer(Modifier.height(22.dp))
-                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-                Spacer(Modifier.height(18.dp))
-                Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Privacy Policy",
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
+                        Spacer(Modifier.height(22.dp))
+                        Text(
+                            buildAnnotatedString {
+                                append("PURE")
+                                withStyle(SpanStyle(color = Green, fontWeight = FontWeight.Bold)) { append("SPEED") }
+                            },
+                            fontSize = 24.sp, fontWeight = FontWeight.Light, letterSpacing = 7.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Version 1.0.0", color = Muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(40.dp))
+                        Text("No ads. Ever.", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "PureSpeed will always be free to use, without advertisements or tracking.",
+                            modifier = Modifier.widthIn(max = 280.dp),
+                            color = Muted, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(40.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel)
+                        ) {
+                            AboutLink(R.drawable.ic_privacy, "Privacy policy") {
+                                open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")
+                            }
+                            AboutDivider()
+                            AboutLink(R.drawable.ic_mail, "Contact", detail = "binoy.cherian.pro@gmail.com") {
+                                open(Intent.ACTION_SENDTO, "mailto:binoy.cherian.pro@gmail.com")
+                            }
+                            AboutDivider()
+                            AboutLink(R.drawable.ic_support, "Support PureSpeed") {
+                                open(Intent.ACTION_VIEW, "https://buymeacoffee.com/binoycherian")
+                            }
                         }
-                    }.padding(6.dp),
-                    color = Green,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    "binoy.cherian.pro@gmail.com",
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
-                        }
-                    }.padding(6.dp),
-                    color = Color.White,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(12.dp))
+                    }
+                    Text(
+                        "Made by Binoy Cherian\nfor a cleaner driving experience",
+                        modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
+                        color = Muted, fontSize = 12.sp, lineHeight = 20.sp, textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun AboutLink(icon: Int, title: String, detail: String? = null, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Green, modifier = Modifier.size(20.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp)
+            if (detail != null) Text(detail, color = Muted, fontSize = 12.sp)
+        }
+        Icon(painterResource(R.drawable.ic_open), contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun AboutDivider() {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp), color = Muted.copy(alpha = 0.18f))
 }
 
 @Composable

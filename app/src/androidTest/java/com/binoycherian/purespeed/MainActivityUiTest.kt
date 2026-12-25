@@ -92,10 +92,10 @@ class MainActivityUiTest {
     @Test
     fun aboutScreenShowsNoAdsPrivacyAndContactDetails() {
         composeRule.onNodeWithText("PURE").performClick()
-        composeRule.onNodeWithText("No Ads. Ever.").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Privacy Policy").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("No ads. Ever.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("binoy.cherian.pro@gmail.com").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("☕ Support PureSpeed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Support PureSpeed").performScrollTo().assertIsDisplayed()
     }
 
 }
