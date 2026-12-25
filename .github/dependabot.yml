@@ -8,6 +8,11 @@ updates:
       day: monday
       time: "07:00"
     open-pull-requests-limit: 5
+    # All codeql-action steps must run the same version, so update them in one PR.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   # Keep app, test, Android, Kotlin, and Gradle dependencies eligible for updates.
   # Dependabot opens reviewable PRs; no upgrades are applied automatically.

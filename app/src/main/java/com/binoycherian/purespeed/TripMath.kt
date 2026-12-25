@@ -2,6 +2,8 @@ package com.binoycherian.purespeed
 
 import kotlin.math.roundToInt
 
+internal enum class SegmentDecision { COUNT, KEEP_ANCHOR, RESET_ANCHOR }
+
 /** Pure calculations shared by the speedometer and local unit tests. */
 internal object TripMath {
     const val MIN_SEGMENT_SECONDS = 0.2
@@ -73,12 +75,37 @@ internal object TripMath {
         if (!isValidSegment(seconds, meters) || meters / seconds > 70.0) return false
         val accuracies = listOf(previousAccuracyMeters, currentAccuracyMeters).filterNotNull()
         if (accuracies.any { !it.isFinite() || it < 0f }) return false
-        if (previousAccuracyMeters != null && currentAccuracyMeters != null) {
-            val noiseThreshold = ((previousAccuracyMeters + currentAccuracyMeters) * 0.25f)
-                .coerceIn(1.5f, 8f)
-            if (meters <= noiseThreshold) return false
+        val noise = noiseThresholdMeters(previousAccuracyMeters, currentAccuracyMeters)
+        return noise == null || meters > noise
+    }
+
+    /**
+     * Decides what to do with the distance anchor after a new accurate fix.
+     * Keeping the anchor for short or noise-sized moves lets slow movement add up.
+     */
+    fun evaluateDistanceSegment(
+        seconds: Double,
+        meters: Float,
+        previousAccuracyMeters: Float?,
+        currentAccuracyMeters: Float?
+    ): SegmentDecision {
+        if (isValidDistanceSegment(seconds, meters, previousAccuracyMeters, currentAccuracyMeters)) {
+            return SegmentDecision.COUNT
         }
-        return true
+        if (!seconds.isFinite() || seconds < 0.0 || seconds > MAX_SEGMENT_SECONDS ||
+            !meters.isFinite() || meters < 0f
+        ) return SegmentDecision.RESET_ANCHOR
+        if (seconds < MIN_SEGMENT_SECONDS) return SegmentDecision.KEEP_ANCHOR
+        val noise = noiseThresholdMeters(previousAccuracyMeters, currentAccuracyMeters)
+        return if (noise != null && meters <= noise) SegmentDecision.KEEP_ANCHOR
+        else SegmentDecision.RESET_ANCHOR
+    }
+
+    private fun noiseThresholdMeters(previous: Float?, current: Float?): Float? {
+        if (previous == null || current == null ||
+            !previous.isFinite() || !current.isFinite() || previous < 0f || current < 0f
+        ) return null
+        return ((previous + current) * 0.25f).coerceIn(1.5f, 8f)
     }
 
     fun selectCachedAccuracy(

@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +125,12 @@ class MainActivity : ComponentActivity() {
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
+                // A car-mounted speedometer must not time out: onStop would end the trip.
+                val view = LocalView.current
+                DisposableEffect(view, tracking) {
+                    view.keepScreenOn = tracking
+                    onDispose { view.keepScreenOn = false }
+                }
                 BackHandler(enabled = showLogs || showAbout) {
                     if (showLogs) showLogs = false else showAbout = false
                 }
@@ -346,7 +353,8 @@ class MainActivity : ComponentActivity() {
                 val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
                 val metres = previous.distanceTo(location)
                 val previousAccuracy = previous.takeIf { it.hasAccuracy() }?.accuracy
-                if (TripMath.isValidDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)) {
+                val decision = TripMath.evaluateDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)
+                if (decision == SegmentDecision.COUNT) {
                     distanceMeters += metres
                     val activeSeconds = totalActiveSeconds + ((now - (activeSessionStartedNanos ?: now)) / 1_000_000_000.0)
                     averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
@@ -359,7 +367,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                lastLocation = location
+                if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
             }
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
@@ -523,71 +531,76 @@ private fun AboutScreen(onBack: () -> Unit) {
                 Text("‹  BACK", modifier = Modifier.clickable(onClick = onBack).padding(vertical = 10.dp),
                     color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.weight(1f))
-            Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "☕ Support PureSpeed",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
-                    }
-                }.padding(8.dp),
-                color = Green,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(22.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(24.dp))
-            Text("Developed by", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(20.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(20.dp))
-            Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "PureSpeed will always be free to use, without advertisements or tracking.",
-                color = Muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 19.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
-            Spacer(Modifier.height(22.dp))
-            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
-            Spacer(Modifier.height(18.dp))
-            Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Privacy Policy",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
-                    }
-                }.padding(6.dp),
-                color = Green,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                "binoy.cherian.pro@gmail.com",
-                modifier = Modifier.clickable {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
-                    }
-                }.padding(6.dp),
-                color = Color.White,
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.weight(1f))
+            // Scrolls on small screens and in landscape; stays centred when everything fits.
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("PURE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "☕ Support PureSpeed",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
+                        }
+                    }.padding(8.dp),
+                    color = Green,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(24.dp))
+                Text("Developed by", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("Binoy Cherian", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(20.dp))
+                Text("No Ads. Ever.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "PureSpeed will always be free to use, without advertisements or tracking.",
+                    color = Muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+                Spacer(Modifier.height(18.dp))
+                Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Privacy Policy",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
+                        }
+                    }.padding(6.dp),
+                    color = Green,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "binoy.cherian.pro@gmail.com",
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
+                        }
+                    }.padding(6.dp),
+                    color = Color.White,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }

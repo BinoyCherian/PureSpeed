@@ -144,4 +144,34 @@ class TripMathTest {
         assertNull(TripMath.selectCachedAccuracy(10f, 31.0, 20f, 40.0))
     }
 
+    /** Mirrors the anchor handling in MainActivity for a straight line at one fix per second. */
+    private fun countedMeters(metersPerSecond: Float, accuracy: Float, seconds: Int): Float {
+        var anchorTime = 0
+        var total = 0f
+        for (time in 1..seconds) {
+            val meters = (time - anchorTime) * metersPerSecond
+            val decision = TripMath.evaluateDistanceSegment(
+                (time - anchorTime).toDouble(), meters, accuracy, accuracy
+            )
+            if (decision == SegmentDecision.COUNT) total += meters
+            if (decision != SegmentDecision.KEEP_ANCHOR) anchorTime = time
+        }
+        return total
+    }
+
+    @Test fun slowMovementAccumulatesDistance() {
+        assertEquals(84f, countedMeters(1.4f, 5f, 60), 3f)
+        assertEquals(84f, countedMeters(1.4f, 20f, 60), 9f)
+        assertEquals(300f, countedMeters(5f, 10f, 60), 10f)
+    }
+
+    @Test fun stationaryFixesAddNoDistance() {
+        assertEquals(0f, countedMeters(0f, 5f, 120), 0f)
+    }
+
+    @Test fun resetsAnchorAfterLongGapsAndImpossibleJumps() {
+        assertEquals(SegmentDecision.RESET_ANCHOR, TripMath.evaluateDistanceSegment(16.0, 2f, 5f, 5f))
+        assertEquals(SegmentDecision.RESET_ANCHOR, TripMath.evaluateDistanceSegment(1.0, 100f, 5f, 5f))
+        assertEquals(SegmentDecision.KEEP_ANCHOR, TripMath.evaluateDistanceSegment(0.1, 2f, 5f, 5f))
+    }
 }
