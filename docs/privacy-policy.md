@@ -26,4 +26,8 @@ Pure Speed is a general-purpose utility and does not knowingly collect personal 
 
 ## Changes and contact
 
-This policy may be updated when the app's functionality changes. For privacy questions, use the contact details provided on the Pure Speed Google Play store listing.
+This policy may be updated when the app's functionality changes.
+
+For privacy questions or requests, contact:
+
+**Email:** binoy.cherian.pro@gmail.com

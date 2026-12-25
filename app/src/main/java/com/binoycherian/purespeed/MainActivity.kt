@@ -2,6 +2,8 @@ package com.binoycherian.purespeed
 
 import android.Manifest
 import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -509,6 +512,7 @@ private fun SpeedometerScreen(
 
 @Composable
 private fun AboutScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -524,7 +528,19 @@ private fun AboutScreen(onBack: () -> Unit) {
             Text("SPEED", color = Green, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
             Spacer(Modifier.height(12.dp))
             Text("Version 1.0.0", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "☕ Support PureSpeed",
+                modifier = Modifier.clickable {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/binoycherian")))
+                    }
+                }.padding(8.dp),
+                color = Green,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(22.dp))
             HorizontalDivider(color = Muted.copy(alpha = 0.35f))
             Spacer(Modifier.height(24.dp))
             Text("Developed by", color = Muted, fontSize = 12.sp)
@@ -544,7 +560,33 @@ private fun AboutScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text("Made with ♥ for a cleaner driving experience.", color = Green, fontSize = 11.sp)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
+            HorizontalDivider(color = Muted.copy(alpha = 0.35f))
+            Spacer(Modifier.height(18.dp))
+            Text("PRIVACY & CONTACT", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Privacy Policy",
+                modifier = Modifier.clickable {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")))
+                    }
+                }.padding(6.dp),
+                color = Green,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                "binoy.cherian.pro@gmail.com",
+                modifier = Modifier.clickable {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:binoy.cherian.pro@gmail.com")))
+                    }
+                }.padding(6.dp),
+                color = Color.White,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(12.dp))
             Spacer(Modifier.weight(1f))
         }
     }
