@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class TripMathTest {
     @Test fun convertsMetersPerSecondToKilometersPerHour() {
@@ -137,11 +138,28 @@ class TripMathTest {
         assertFalse(TripMath.isFreshSpeedFix(Double.NaN))
     }
 
-    @Test fun choosesBestEligibleCachedAccuracyInsteadOfBlindGpsPriority() {
-        assertEquals(8f, TripMath.selectCachedAccuracy(40f, 2.0, 8f, 1.0)!!, 0f)
-        assertEquals(12f, TripMath.selectCachedAccuracy(12f, 2.0, 5f, 31.0)!!, 0f)
-        assertEquals(5f, TripMath.selectCachedAccuracy(null, null, 5f, 2.0)!!, 0f)
-        assertNull(TripMath.selectCachedAccuracy(10f, 31.0, 20f, 40.0))
+    @Test fun treatsStandstillNoiseAsZeroButKeepsWalking() {
+        assertEquals(0f, TripMath.suppressStandstillNoise(0.4f), 0f)
+        assertEquals(1.2f, TripMath.suppressStandstillNoise(1.2f), 0f)
+    }
+
+    @Test fun requiresTighterAccuracyForMaximumSpeed() {
+        assertTrue(TripMath.canSetMaxSpeed(null))
+        assertTrue(TripMath.canSetMaxSpeed(2f))
+        assertFalse(TripMath.canSetMaxSpeed(2.1f))
+    }
+
+    @Test fun letsScreenSleepOnlyWhenIdleOnBattery() {
+        assertTrue(TripMath.shouldKeepScreenOn(299.0, charging = false))
+        assertFalse(TripMath.shouldKeepScreenOn(300.0, charging = false))
+        assertTrue(TripMath.shouldKeepScreenOn(3_000.0, charging = true))
+    }
+
+    @Test fun formatsDistanceInTheSelectedUnitSystem() {
+        assertEquals("0 m", TripMath.formatDistance(0f, false, Locale.US))
+        assertEquals("1.50 km", TripMath.formatDistance(1500f, false, Locale.US))
+        assertEquals("164 ft", TripMath.formatDistance(50f, true, Locale.US))
+        assertEquals("1.00 mi", TripMath.formatDistance(1609.344f, true, Locale.US))
     }
 
     /** Mirrors the anchor handling in MainActivity for a straight line at one fix per second. */

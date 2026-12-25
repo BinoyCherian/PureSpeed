@@ -1,10 +1,12 @@
 package com.binoycherian.purespeed
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -13,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -26,7 +29,17 @@ class MainActivityUiTest {
     )
     private val activityRule = ActivityScenarioRule<MainActivity>(targetIntent)
 
-    @get:Rule
+    // The unit and trip are now saved, so each test starts from a clean state.
+    @get:Rule(order = 0)
+    val clearSavedTrip = object : ExternalResource() {
+        override fun before() {
+            InstrumentationRegistry.getInstrumentation().targetContext
+                .getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        }
+    }
+
+    @get:Rule(order = 1)
     val composeRule = AndroidComposeTestRule(activityRule) { rule ->
         var launchedActivity: MainActivity? = null
         rule.scenario.onActivity { launchedActivity = it }
@@ -57,18 +70,24 @@ class MainActivityUiTest {
         composeRule.onAllNodesWithText("0 KM/H").assertCountEquals(2)
     }
 
+    private fun openDebugLogs() {
+        composeRule.onNodeWithContentDescription("About").performClick()
+        composeRule.onNodeWithText("Debug logs").performScrollTo().performClick()
+    }
+
     @Test
     fun debugLogsCanBeOpenedAndClosed() {
-        composeRule.onNodeWithText("LOGS").performClick()
+        openDebugLogs()
         composeRule.onNodeWithText("DEBUG LOGS").assertIsDisplayed()
 
         composeRule.onNodeWithText("BACK").performClick()
+        composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
     }
 
     @Test
     fun clearingLogsRecordsTheClearAction() {
-        composeRule.onNodeWithText("LOGS").performClick()
+        openDebugLogs()
         composeRule.onNodeWithText("CLEAR LOGS").performClick()
         composeRule.onNodeWithText("Log cleared by user", substring = true).assertIsDisplayed()
     }
