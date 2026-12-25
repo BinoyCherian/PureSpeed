@@ -18,7 +18,9 @@ val hasReleaseSigning = listOf(
 
 android {
     namespace = "com.binoycherian.purespeed"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "com.binoycherian.purespeed"
         minSdk = 26
