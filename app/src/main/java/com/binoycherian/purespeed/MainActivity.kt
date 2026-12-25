@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +125,12 @@ class MainActivity : ComponentActivity() {
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
+                // A car-mounted speedometer must not time out: onStop would end the trip.
+                val view = LocalView.current
+                DisposableEffect(view, tracking) {
+                    view.keepScreenOn = tracking
+                    onDispose { view.keepScreenOn = false }
+                }
                 BackHandler(enabled = showLogs || showAbout) {
                     if (showLogs) showLogs = false else showAbout = false
                 }
@@ -346,7 +353,8 @@ class MainActivity : ComponentActivity() {
                 val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
                 val metres = previous.distanceTo(location)
                 val previousAccuracy = previous.takeIf { it.hasAccuracy() }?.accuracy
-                if (TripMath.isValidDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)) {
+                val decision = TripMath.evaluateDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)
+                if (decision == SegmentDecision.COUNT) {
                     distanceMeters += metres
                     val activeSeconds = totalActiveSeconds + ((now - (activeSessionStartedNanos ?: now)) / 1_000_000_000.0)
                     averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
@@ -359,7 +367,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                lastLocation = location
+                if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
             }
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
