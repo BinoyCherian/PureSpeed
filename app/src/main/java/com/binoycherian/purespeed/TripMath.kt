@@ -116,15 +116,15 @@ internal object TripMath {
         if (metersPerSecond < MOVING_SPEED_MPS) 0f else metersPerSecond
 
     /**
-     * Speed worked out from positions has no accuracy figure and can spike, so a new
-     * maximum needs two readings in a row: the lower of the two is what counts.
+     * The maximum is permanent for a trip, so only a reading the provider vouches for may set
+     * it on its own. Everything else has to be confirmed by [MaxSpeedConfirmation].
      */
-    fun maxFromDerivedSpeeds(currentMax: Float, previous: Float?, latest: Float): Float =
-        if (previous == null) currentMax else maxOf(currentMax, minOf(previous, latest))
-
-    /** The maximum is permanent for a trip, so it needs a tighter accuracy than the live readout. */
     fun canSetMaxSpeed(speedAccuracyMetersPerSecond: Float?): Boolean =
-        speedAccuracyMetersPerSecond == null || speedAccuracyMetersPerSecond <= 2f
+        speedAccuracyMetersPerSecond != null && speedAccuracyMetersPerSecond in 0f..2f
+
+    /** Positions must be at least this accurate before a speed worked out from them can count. */
+    fun canDerivedSpeedSetMax(previousAccuracyMeters: Float?, currentAccuracyMeters: Float?): Boolean =
+        listOf(previousAccuracyMeters, currentAccuracyMeters).all { it != null && it in 0f..10f }
 
     /** On battery, let the screen sleep after five minutes without movement. */
     fun shouldKeepScreenOn(idleSeconds: Double, charging: Boolean): Boolean =
@@ -146,5 +146,30 @@ internal object TripMath {
         ) return 0f
         val result = (distanceMeters / activeSeconds).toFloat()
         return result.takeIf { it.isFinite() } ?: 0f
+    }
+}
+
+/**
+ * Confirms readings that carry no accuracy figure. A position that jumps away and back gives
+ * two high speeds in a row, so three in a row are needed and the lowest of them is what counts.
+ */
+internal class MaxSpeedConfirmation {
+    private val recent = ArrayDeque<Float>()
+    private var lastSeconds = 0.0
+
+    /** Returns a speed that may set the maximum, or null while there are too few readings. */
+    fun add(metersPerSecond: Float, atSeconds: Double): Float? {
+        if (atSeconds - lastSeconds !in 0.0..MAX_GAP_SECONDS) recent.clear()
+        lastSeconds = atSeconds
+        recent.addLast(metersPerSecond)
+        if (recent.size > READINGS) recent.removeFirst()
+        return if (recent.size == READINGS) recent.minOrNull() else null
+    }
+
+    fun reset() = recent.clear()
+
+    private companion object {
+        const val READINGS = 3
+        const val MAX_GAP_SECONDS = 3.0
     }
 }

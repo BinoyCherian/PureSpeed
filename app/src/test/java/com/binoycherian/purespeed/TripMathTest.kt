@@ -144,7 +144,8 @@ class TripMathTest {
     }
 
     @Test fun requiresTighterAccuracyForMaximumSpeed() {
-        assertTrue(TripMath.canSetMaxSpeed(null))
+        assertFalse(TripMath.canSetMaxSpeed(null))
+        assertFalse(TripMath.canSetMaxSpeed(Float.NaN))
         assertTrue(TripMath.canSetMaxSpeed(2f))
         assertFalse(TripMath.canSetMaxSpeed(2.1f))
     }
@@ -194,14 +195,37 @@ class TripMathTest {
     }
 
     @Test
-    fun derivedSpeedSpikeDoesNotSetMaximum() {
-        assertEquals(10f, TripMath.maxFromDerivedSpeeds(10f, null, 40f), 0f)
-        assertEquals(12f, TripMath.maxFromDerivedSpeeds(10f, 12f, 40f), 0f)
+    fun positionJumpingOutAndBackDoesNotSetMaximum() {
+        val confirmation = MaxSpeedConfirmation()
+        assertNull(confirmation.add(10f, 1.0))
+        assertNull(confirmation.add(30f, 2.0))
+        assertEquals(10f, confirmation.add(30f, 3.0)!!, 0f)
+        assertEquals(10f, confirmation.add(10f, 4.0)!!, 0f)
     }
 
     @Test
-    fun sustainedDerivedSpeedSetsMaximum() {
-        assertEquals(20f, TripMath.maxFromDerivedSpeeds(10f, 21f, 20f), 0f)
-        assertEquals(25f, TripMath.maxFromDerivedSpeeds(25f, 21f, 20f), 0f)
+    fun sustainedUnverifiedSpeedIsConfirmed() {
+        val confirmation = MaxSpeedConfirmation()
+        confirmation.add(21f, 1.0)
+        confirmation.add(20f, 2.0)
+        assertEquals(20f, confirmation.add(22f, 3.0)!!, 0f)
+    }
+
+    @Test
+    fun gapOrResetStartsConfirmationAgain() {
+        val confirmation = MaxSpeedConfirmation()
+        confirmation.add(20f, 1.0)
+        confirmation.add(20f, 2.0)
+        assertNull(confirmation.add(20f, 9.0))
+        confirmation.add(20f, 10.0)
+        confirmation.reset()
+        assertNull(confirmation.add(20f, 11.0))
+    }
+
+    @Test
+    fun derivedSpeedNeedsAccuratePositionsToSetMaximum() {
+        assertTrue(TripMath.canDerivedSpeedSetMax(10f, 5f))
+        assertFalse(TripMath.canDerivedSpeedSetMax(11f, 5f))
+        assertFalse(TripMath.canDerivedSpeedSetMax(null, 5f))
     }
 }

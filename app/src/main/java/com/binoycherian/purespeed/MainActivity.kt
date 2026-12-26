@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
     private var lastPositionFixNanos: Long? = null
     private var lastMovementNanos = 0L
     private var lastSaveNanos = 0L
-    private var lastDerivedSpeed: Float? = null
+    private val maxConfirmation = MaxSpeedConfirmation()
     private var lastLocation: Location? = null
     private var totalActiveSeconds = 0.0
     private var activeSessionStartedNanos: Long? = null
@@ -316,7 +316,7 @@ class MainActivity : ComponentActivity() {
             permissionBlocked = false
             speedKnown = false
             lastPositionFixNanos = null
-            lastDerivedSpeed = null
+            maxConfirmation.reset()
             lastMovementNanos = SystemClock.elapsedRealtimeNanos()
             updateKeepAwake(lastMovementNanos)
             activeSessionStartedNanos = null
@@ -391,6 +391,10 @@ class MainActivity : ComponentActivity() {
         saveTrip()
     }
 
+    private fun confirmMaxSpeed(metersPerSecond: Float, nowNanos: Long) {
+        maxConfirmation.add(metersPerSecond, nowNanos / 1_000_000_000.0)?.let { maxSpeedMps = maxOf(maxSpeedMps, it) }
+    }
+
     private fun onLocationChanged(location: Location) {
         if (!tracking) return
         locationCount++
@@ -411,15 +415,24 @@ class MainActivity : ComponentActivity() {
             speedMps = TripMath.suppressStandstillNoise(providerSpeed)
             speedKnown = true
             lastSpeedFixNanos = now
-            lastDerivedSpeed = null
             freshGpsFix = true
             if (speedMps >= TripMath.MOVING_SPEED_MPS) lastMovementNanos = now
-            if (TripMath.canSetMaxSpeed(speedAccuracy) && speedMps > maxSpeedMps) maxSpeedMps = speedMps
+            when {
+                TripMath.canSetMaxSpeed(speedAccuracy) -> {
+                    maxSpeedMps = maxOf(maxSpeedMps, speedMps)
+                    maxConfirmation.reset()
+                }
+                speedAccuracy == null -> confirmMaxSpeed(speedMps, now)
+                else -> maxConfirmation.reset()
+            }
             if (activeSessionStartedNanos == null) {
                 activeSessionStartedNanos = now
                 logEvent("Trip timer started on first reliable speed fix")
             }
         }
+
+        // A rejected reading breaks the run, and positions must not stand in for it.
+        if (candidateSpeed != null && providerSpeed == null) maxConfirmation.reset()
 
         if (TripMath.isUsablePositionFix(horizontalAccuracy, age)) {
             accuracyMeters = horizontalAccuracy
@@ -447,19 +460,20 @@ class MainActivity : ComponentActivity() {
                             speedMps = TripMath.suppressStandstillNoise(derived)
                             speedKnown = true
                             lastSpeedFixNanos = now
-                            maxSpeedMps = TripMath.maxFromDerivedSpeeds(maxSpeedMps, lastDerivedSpeed, speedMps)
-                            lastDerivedSpeed = speedMps
+                            if (candidateSpeed == null && TripMath.canDerivedSpeedSetMax(previousAccuracy, horizontalAccuracy)) {
+                                confirmMaxSpeed(speedMps, now)
+                            } else maxConfirmation.reset()
                         }
                     }
                 }
-                if (decision == SegmentDecision.RESET_ANCHOR) lastDerivedSpeed = null
+                if (decision == SegmentDecision.RESET_ANCHOR) maxConfirmation.reset()
                 if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
             }
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
             accuracyMeters = horizontalAccuracy
             lastLocation = null
-            lastDerivedSpeed = null
+            maxConfirmation.reset()
             if (providerSpeed == null && lastSpeedFixNanos == null) freshGpsFix = false
         }
 
