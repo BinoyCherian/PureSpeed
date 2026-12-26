@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private var confirmReset by mutableStateOf(false)
     private var lastPositionFixNanos: Long? = null
     private var lastMovementNanos = 0L
+    private var lastSaveNanos = 0L
+    private var lastDerivedSpeed: Float? = null
     private var lastLocation: Location? = null
     private var totalActiveSeconds = 0.0
     private var activeSessionStartedNanos: Long? = null
@@ -106,6 +108,11 @@ class MainActivity : ComponentActivity() {
             if (!locationEnabled || (!speedKnown && (positionAge == null || positionAge > 5.0))) freshGpsFix = false
             updateAverage(now)
             updateKeepAwake(now)
+            // Save while driving so a crash or flat battery loses only a few seconds of the trip.
+            if (now - lastSaveNanos >= SAVE_INTERVAL_NANOS) {
+                saveTrip()
+                lastSaveNanos = now
+            }
             speedStaleHandler.postDelayed(this, 1_000L)
         }
     }
@@ -309,6 +316,7 @@ class MainActivity : ComponentActivity() {
             permissionBlocked = false
             speedKnown = false
             lastPositionFixNanos = null
+            lastDerivedSpeed = null
             lastMovementNanos = SystemClock.elapsedRealtimeNanos()
             updateKeepAwake(lastMovementNanos)
             activeSessionStartedNanos = null
@@ -403,6 +411,7 @@ class MainActivity : ComponentActivity() {
             speedMps = TripMath.suppressStandstillNoise(providerSpeed)
             speedKnown = true
             lastSpeedFixNanos = now
+            lastDerivedSpeed = null
             freshGpsFix = true
             if (speedMps >= TripMath.MOVING_SPEED_MPS) lastMovementNanos = now
             if (TripMath.canSetMaxSpeed(speedAccuracy) && speedMps > maxSpeedMps) maxSpeedMps = speedMps
@@ -435,19 +444,22 @@ class MainActivity : ComponentActivity() {
                     if (providerSpeed == null && seconds > 0.0) {
                         val derived = (metres / seconds).toFloat().coerceAtLeast(0f)
                         if (TripMath.isReliableSpeed(derived, null, speedMps.takeIf { lastSpeedFixNanos != null }, previousSpeedAge)) {
-                            speedMps = derived
+                            speedMps = TripMath.suppressStandstillNoise(derived)
                             speedKnown = true
                             lastSpeedFixNanos = now
-                            if (derived > maxSpeedMps) maxSpeedMps = derived
+                            maxSpeedMps = TripMath.maxFromDerivedSpeeds(maxSpeedMps, lastDerivedSpeed, speedMps)
+                            lastDerivedSpeed = speedMps
                         }
                     }
                 }
+                if (decision == SegmentDecision.RESET_ANCHOR) lastDerivedSpeed = null
                 if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
             }
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
             accuracyMeters = horizontalAccuracy
             lastLocation = null
+            lastDerivedSpeed = null
             if (providerSpeed == null && lastSpeedFixNanos == null) freshGpsFix = false
         }
 
@@ -510,6 +522,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val PREFS_NAME = "trip"
+        private const val SAVE_INTERVAL_NANOS = 5_000_000_000L
         private const val KEY_MAX_SPEED = "trip_max_speed"
         private const val KEY_AVERAGE = "trip_average"
         private const val KEY_DISTANCE = "trip_distance"

@@ -115,6 +115,13 @@ internal object TripMath {
     fun suppressStandstillNoise(metersPerSecond: Float): Float =
         if (metersPerSecond < MOVING_SPEED_MPS) 0f else metersPerSecond
 
+    /**
+     * Speed worked out from positions has no accuracy figure and can spike, so a new
+     * maximum needs two readings in a row: the lower of the two is what counts.
+     */
+    fun maxFromDerivedSpeeds(currentMax: Float, previous: Float?, latest: Float): Float =
+        if (previous == null) currentMax else maxOf(currentMax, minOf(previous, latest))
+
     /** The maximum is permanent for a trip, so it needs a tighter accuracy than the live readout. */
     fun canSetMaxSpeed(speedAccuracyMetersPerSecond: Float?): Boolean =
         speedAccuracyMetersPerSecond == null || speedAccuracyMetersPerSecond <= 2f

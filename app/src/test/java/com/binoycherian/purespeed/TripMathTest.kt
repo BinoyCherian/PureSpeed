@@ -192,4 +192,16 @@ class TripMathTest {
         assertEquals(SegmentDecision.RESET_ANCHOR, TripMath.evaluateDistanceSegment(1.0, 100f, 5f, 5f))
         assertEquals(SegmentDecision.KEEP_ANCHOR, TripMath.evaluateDistanceSegment(0.1, 2f, 5f, 5f))
     }
+
+    @Test
+    fun derivedSpeedSpikeDoesNotSetMaximum() {
+        assertEquals(10f, TripMath.maxFromDerivedSpeeds(10f, null, 40f), 0f)
+        assertEquals(12f, TripMath.maxFromDerivedSpeeds(10f, 12f, 40f), 0f)
+    }
+
+    @Test
+    fun sustainedDerivedSpeedSetsMaximum() {
+        assertEquals(20f, TripMath.maxFromDerivedSpeeds(10f, 21f, 20f), 0f)
+        assertEquals(25f, TripMath.maxFromDerivedSpeeds(25f, 21f, 20f), 0f)
+    }
 }
