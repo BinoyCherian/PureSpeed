@@ -108,10 +108,18 @@ def drive(seconds):
 
 def metric(title):
     """The value shown under a metric card's title."""
-    nodes = screen()
-    _, x, y = next(n for n in nodes if n[0] == title)
-    below = [n for n in nodes if n[2] > y and abs(n[1] - x) < 200]
-    return min(below, key=lambda n: n[2])[0]
+    # Right after a restart or a system dialog, the card may not be readable yet.
+    for _ in range(5):
+        wait_for(title)
+        nodes = screen()
+        card = next((n for n in nodes if n[0] == title), None)
+        if card:
+            _, x, y = card
+            below = [n for n in nodes if n[2] > y and abs(n[1] - x) < 200]
+            if below:
+                return min(below, key=lambda n: n[2])[0]
+        time.sleep(1)
+    raise AssertionError(f"No value for '{title}'. Screen: {labels()}")
 
 
 def trip():
