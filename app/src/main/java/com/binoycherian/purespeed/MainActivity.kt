@@ -718,10 +718,6 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                                 open(Intent.ACTION_SENDTO, "mailto:binoy.cherian.pro@gmail.com")
                             }
                             AboutDivider()
-                            AboutLink(R.drawable.ic_support, "Support PureSpeed") {
-                                open(Intent.ACTION_VIEW, "https://buymeacoffee.com/binoycherian")
-                            }
-                            AboutDivider()
                             AboutLink(R.drawable.ic_info, "Debug logs", onClick = onOpenLogs)
                         }
                     }
