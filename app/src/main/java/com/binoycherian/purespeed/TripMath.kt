@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal enum class SegmentDecision { COUNT, KEEP_ANCHOR, RESET_ANCHOR }
@@ -108,22 +109,35 @@ internal object TripMath {
         return ((previous + current) * 0.25f).coerceIn(1.5f, 8f)
     }
 
-    fun selectCachedAccuracy(
-        gpsAccuracyMeters: Float?,
-        gpsAgeSeconds: Double?,
-        networkAccuracyMeters: Float?,
-        networkAgeSeconds: Double?
-    ): Float? {
-        fun eligible(accuracy: Float?, age: Double?): Pair<Float, Double>? {
-            if (accuracy == null || age == null || !accuracy.isFinite() ||
-                accuracy !in 0f..100f || !age.isFinite() || age !in 0.0..30.0
-            ) return null
-            return accuracy to age
+    /** Below this a reading is treated as standing still (about 1.8 km/h). */
+    const val MOVING_SPEED_MPS = 0.5f
+
+    fun suppressStandstillNoise(metersPerSecond: Float): Float =
+        if (metersPerSecond < MOVING_SPEED_MPS) 0f else metersPerSecond
+
+    /**
+     * The maximum is permanent for a trip, so only a reading the provider vouches for may set
+     * it on its own. Everything else has to be confirmed by [MaxSpeedConfirmation].
+     */
+    fun canSetMaxSpeed(speedAccuracyMetersPerSecond: Float?): Boolean =
+        speedAccuracyMetersPerSecond != null && speedAccuracyMetersPerSecond in 0f..2f
+
+    /** Positions must be at least this accurate before a speed worked out from them can count. */
+    fun canDerivedSpeedSetMax(previousAccuracyMeters: Float?, currentAccuracyMeters: Float?): Boolean =
+        listOf(previousAccuracyMeters, currentAccuracyMeters).all { it != null && it in 0f..10f }
+
+    /** On battery, let the screen sleep after five minutes without movement. */
+    fun shouldKeepScreenOn(idleSeconds: Double, charging: Boolean): Boolean =
+        charging || idleSeconds < 300.0
+
+    fun formatDistance(meters: Float, mph: Boolean, locale: Locale): String {
+        if (!mph) {
+            return if (meters >= 1000f) String.format(locale, "%.2f km", meters / 1000f)
+            else String.format(locale, "%.0f m", meters)
         }
-        return listOfNotNull(
-            eligible(gpsAccuracyMeters, gpsAgeSeconds),
-            eligible(networkAccuracyMeters, networkAgeSeconds)
-        ).minWithOrNull(compareBy<Pair<Float, Double>> { it.first }.thenBy { it.second })?.first
+        val miles = meters / 1609.344f
+        return if (miles >= 0.1f) String.format(locale, "%.2f mi", miles)
+        else String.format(locale, "%.0f ft", meters * 3.28084f)
     }
 
     fun averageSpeedMetersPerSecond(distanceMeters: Float, activeSeconds: Double): Float {
@@ -132,5 +146,30 @@ internal object TripMath {
         ) return 0f
         val result = (distanceMeters / activeSeconds).toFloat()
         return result.takeIf { it.isFinite() } ?: 0f
+    }
+}
+
+/**
+ * Confirms readings that carry no accuracy figure. A position that jumps away and back gives
+ * two high speeds in a row, so three in a row are needed and the lowest of them is what counts.
+ */
+internal class MaxSpeedConfirmation {
+    private val recent = ArrayDeque<Float>()
+    private var lastSeconds = 0.0
+
+    /** Returns a speed that may set the maximum, or null while there are too few readings. */
+    fun add(metersPerSecond: Float, atSeconds: Double): Float? {
+        if (atSeconds - lastSeconds !in 0.0..MAX_GAP_SECONDS) recent.clear()
+        lastSeconds = atSeconds
+        recent.addLast(metersPerSecond)
+        if (recent.size > READINGS) recent.removeFirst()
+        return if (recent.size == READINGS) recent.minOrNull() else null
+    }
+
+    fun reset() = recent.clear()
+
+    private companion object {
+        const val READINGS = 3
+        const val MAX_GAP_SECONDS = 3.0
     }
 }

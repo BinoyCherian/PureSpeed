@@ -53,20 +53,20 @@ The draft privacy policy is in [docs/privacy-policy.md](docs/privacy-policy.md).
 
 ## Google Play preparation
 
-Pure Speed targets API 36 and supports Android API 26 and later. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and upload a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
+Pure Speed targets API 37 and supports Android API 26 and later. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and upload a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
 
 ## Automated tests
 
 The `testDebugUnitTest` task runs local JVM tests for speed-unit conversion, GPS segment acceptance/rejection (including invalid values and boundary conditions), and average-speed calculations. GitHub Actions runs these tests before building the APK and release AAB.
 
-Android instrumentation tests run on an Android 14 (API 34) emulator in GitHub Actions. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
+Android instrumentation tests run on Android 14 to 17 (API 34 to 37) emulators in GitHub Actions. They exercise the real Compose screen, unit switching, reset, debug-log navigation and Activity recreation. The JVM suite covers calculation and input-validation edge cases. The tests do not automate the system permission dialog or inject mock GPS provider callbacks; GPS reception, permission denial on different Android releases, and accuracy still require physical-device testing.
 
 ## Project details
 
 - Native Android app
 - Kotlin and Jetpack Compose
 - Minimum Android version: Android 8.0 (API 26)
-- Target Android version: API 36 (Android 16)
+- Target Android version: API 37 (Android 17)
 - GPS location via Android location services
 
 ## Repository

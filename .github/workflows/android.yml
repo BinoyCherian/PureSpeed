@@ -258,6 +258,66 @@ jobs:
 # API 37 runs first. Stable API 34/35/36 still run if API 37 fails.
 # Each emulator gets KVM access; stable API jobs remain serialized.
 
+  release-smoke-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '9.6.0'
+      - name: Enable KVM access for emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::This runner does not expose /dev/kvm; hardware-accelerated Android emulation is unavailable."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "KVM device is readable and writable."
+      - name: Build the minified release APK and sign it with a throwaway key
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assembleRelease
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoketest -keypass smoketest \
+            -alias smoke -keyalg RSA -validity 1 -dname CN=SmokeTest
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:smoketest \
+            --out "$RUNNER_TEMP/smoke.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Smoke-test the release APK, including restart persistence
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          cores: 2
+          ram-size: 3072M
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          script: python3 scripts/release_smoke_test.py "$RUNNER_TEMP/smoke.apk"
+      - name: Upload smoke-test screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PureSpeed-release-smoke-test
+          path: smoke-output/
+          if-no-files-found: warn
+          retention-days: 14
+
   dependency-review:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04

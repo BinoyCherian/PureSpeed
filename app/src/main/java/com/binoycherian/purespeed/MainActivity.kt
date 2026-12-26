@@ -7,6 +7,8 @@ import android.net.Uri
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.BatteryManager
+import android.provider.Settings
 import android.os.Looper
 import android.os.Handler
 import android.location.LocationManager
@@ -54,6 +56,7 @@ private val Night = Color(0xFF080C0A)
 private val Panel = Color(0xFF121A16)
 private val Green = Color(0xFF69E6A4)
 private val Muted = Color(0xFF91A198)
+private val Amber = Color(0xFFE6B45C)
 
 class MainActivity : ComponentActivity() {
     private lateinit var locationManager: LocationManager
@@ -74,6 +77,14 @@ class MainActivity : ComponentActivity() {
     private var mph by mutableStateOf(false)
     private var showLogs by mutableStateOf(false)
     private var showAbout by mutableStateOf(false)
+    private var speedKnown by mutableStateOf(false)
+    private var keepAwake by mutableStateOf(false)
+    private var permissionBlocked by mutableStateOf(false)
+    private var confirmReset by mutableStateOf(false)
+    private var lastPositionFixNanos: Long? = null
+    private var lastMovementNanos = 0L
+    private var lastSaveNanos = 0L
+    private val maxConfirmation = MaxSpeedConfirmation()
     private var lastLocation: Location? = null
     private var totalActiveSeconds = 0.0
     private var activeSessionStartedNanos: Long? = null
@@ -84,15 +95,23 @@ class MainActivity : ComponentActivity() {
     private val speedStaleCheck = object : Runnable {
         override fun run() {
             if (!tracking) return
-            val lastFix = lastSpeedFixNanos
-            if (lastFix != null) {
-                val age = (SystemClock.elapsedRealtimeNanos() - lastFix) / 1_000_000_000.0
-                if (!TripMath.isFreshSpeedFix(age)) {
-                    if (speedMps != 0f) logEvent("Speed cleared because its last reliable update is stale")
-                    speedMps = 0f
-                    freshGpsFix = false
-                    lastSpeedFixNanos = null
-                }
+            val now = SystemClock.elapsedRealtimeNanos()
+            locationEnabled = isDeviceLocationEnabled()
+            val speedAge = lastSpeedFixNanos?.let { (now - it) / 1_000_000_000.0 }
+            if (!locationEnabled || (speedAge != null && !TripMath.isFreshSpeedFix(speedAge))) {
+                if (speedKnown) logEvent("Speed cleared because there is no recent reliable update")
+                speedMps = 0f
+                speedKnown = false
+                lastSpeedFixNanos = null
+            }
+            val positionAge = lastPositionFixNanos?.let { (now - it) / 1_000_000_000.0 }
+            if (!locationEnabled || (!speedKnown && (positionAge == null || positionAge > 5.0))) freshGpsFix = false
+            updateAverage(now)
+            updateKeepAwake(now)
+            // Save while driving so a crash or flat battery loses only a few seconds of the trip.
+            if (now - lastSaveNanos >= SAVE_INTERVAL_NANOS) {
+                saveTrip()
+                lastSaveNanos = now
             }
             speedStaleHandler.postDelayed(this, 1_000L)
         }
@@ -107,6 +126,7 @@ class MainActivity : ComponentActivity() {
             beginLocationUpdates()
         } else {
             wantsTracking = false
+            permissionBlocked = !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
             logEvent("ERROR: Precise location permission is required for GPS speed tracking")
             Toast.makeText(this, "Allow precise location to use PureSpeed", Toast.LENGTH_LONG).show()
         }
@@ -116,14 +136,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
-        savedInstanceState?.let { state ->
-            maxSpeedMps = state.getFloat(KEY_MAX_SPEED, 0f)
-            averageMps = state.getFloat(KEY_AVERAGE, 0f)
-            distanceMeters = state.getFloat(KEY_DISTANCE, 0f)
-            totalActiveSeconds = state.getDouble(KEY_ACTIVE_SECONDS, 0.0)
-            mph = state.getBoolean(KEY_MPH, false)
-            logEvent("Trip statistics restored after Activity recreation")
-        }
+        restoreTrip()
         logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
         logEvent("Location permission: fine=${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
         setContent {
@@ -133,8 +146,8 @@ class MainActivity : ComponentActivity() {
             )) {
                 // A car-mounted speedometer must not time out: onStop would end the trip.
                 val view = LocalView.current
-                DisposableEffect(view, tracking) {
-                    view.keepScreenOn = tracking
+                DisposableEffect(view, tracking, keepAwake) {
+                    view.keepScreenOn = tracking && keepAwake
                     onDispose { view.keepScreenOn = false }
                 }
                 BackHandler(enabled = showLogs || showAbout) {
@@ -148,29 +161,79 @@ class MainActivity : ComponentActivity() {
                         onClear = { debugLogs.clear(); logEvent("Log cleared by user") }
                     )
                 } else if (showAbout) {
-                    AboutScreen(onBack = { showAbout = false })
+                    AboutScreen(onBack = { showAbout = false }, onOpenLogs = { showLogs = true })
                 } else {
                     SpeedometerScreen(
-                        speed = convert(speedMps),
+                        speed = if (tracking && !speedKnown) "--" else convert(speedMps).toString(),
                         maxSpeed = convert(maxSpeedMps),
                         averageSpeed = convert(averageMps),
-                        distance = if (distanceMeters >= 1000f)
-                            String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000f)
-                        else String.format(Locale.getDefault(), "%.0f m", distanceMeters),
-                        accuracy = accuracyMeters?.let { "±" + it.roundToInt() + " m" } ?: if (!locationEnabled) "Location disabled" else "Waiting for location",
+                        distance = TripMath.formatDistance(distanceMeters, mph, Locale.getDefault()),
+                        accuracyMeters = accuracyMeters?.roundToInt(),
                         unit = if (mph) "MPH" else "KM/H",
                         tracking = tracking,
                         gpsReady = freshGpsFix,
                         gpsEnabled = locationEnabled,
-                        onToggleUnit = { mph = !mph },
+                        permissionBlocked = permissionBlocked,
+                        onToggleUnit = { mph = !mph; saveTrip() },
                         onStartPause = { if (tracking) pauseTracking() else requestTracking() },
-                        onReset = { resetTrip() },
-                        onOpenLogs = { showLogs = true },
-                        onOpenAbout = { showAbout = true }
+                        onReset = {
+                            if (distanceMeters > 0f || maxSpeedMps > 0f) confirmReset = true else resetTrip()
+                        },
+                        onOpenAbout = { showAbout = true },
+                        onFixLocation = { openSettings() }
+                    )
+                }
+                if (confirmReset) {
+                    AlertDialog(
+                        onDismissRequest = { confirmReset = false },
+                        title = { Text("Reset trip?") },
+                        text = { Text("Distance, maximum and average speed will be cleared.") },
+                        confirmButton = { TextButton(onClick = { confirmReset = false; resetTrip() }) { Text("Reset") } },
+                        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
                     )
                 }
             }
         }
+    }
+
+    private fun openSettings() {
+        val intent = if (permissionBlocked) {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        } else Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        runCatching { startActivity(intent) }
+    }
+
+    private fun preferences() = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+    private fun restoreTrip() {
+        val stored = preferences()
+        maxSpeedMps = stored.getFloat(KEY_MAX_SPEED, 0f)
+        averageMps = stored.getFloat(KEY_AVERAGE, 0f)
+        distanceMeters = stored.getFloat(KEY_DISTANCE, 0f)
+        totalActiveSeconds = stored.getFloat(KEY_ACTIVE_SECONDS, 0f).toDouble()
+        mph = stored.getBoolean(KEY_MPH, false)
+    }
+
+    private fun saveTrip() {
+        preferences().edit()
+            .putFloat(KEY_MAX_SPEED, maxSpeedMps)
+            .putFloat(KEY_AVERAGE, averageMps)
+            .putFloat(KEY_DISTANCE, distanceMeters)
+            .putFloat(KEY_ACTIVE_SECONDS, activeSeconds(SystemClock.elapsedRealtimeNanos()).toFloat())
+            .putBoolean(KEY_MPH, mph)
+            .apply()
+    }
+
+    private fun activeSeconds(now: Long): Double =
+        totalActiveSeconds + (activeSessionStartedNanos?.let { (now - it) / 1_000_000_000.0 } ?: 0.0)
+
+    private fun updateAverage(now: Long) {
+        averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds(now))
+    }
+
+    private fun updateKeepAwake(now: Long) {
+        val charging = (getSystemService(BATTERY_SERVICE) as BatteryManager).isCharging
+        keepAwake = tracking && TripMath.shouldKeepScreenOn((now - lastMovementNanos) / 1_000_000_000.0, charging)
     }
 
     private fun logEvent(message: String) {
@@ -250,6 +313,12 @@ class MainActivity : ComponentActivity() {
             if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
             speedStaleHandler.removeCallbacks(speedStaleCheck)
             tracking = true
+            permissionBlocked = false
+            speedKnown = false
+            lastPositionFixNanos = null
+            maxConfirmation.reset()
+            lastMovementNanos = SystemClock.elapsedRealtimeNanos()
+            updateKeepAwake(lastMovementNanos)
             activeSessionStartedNanos = null
             lastLocation = null
             lastSpeedFixNanos = null
@@ -301,10 +370,13 @@ class MainActivity : ComponentActivity() {
         freshGpsFix = false
         activeSessionStartedNanos?.let { start -> totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9 }
         activeSessionStartedNanos = null
+        keepAwake = false
+        speedKnown = false
         averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
         if (::fusedLocationClient.isInitialized) runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         lastLocation = null
         speedMps = 0f
+        saveTrip()
     }
 
     private fun resetTrip() {
@@ -316,6 +388,11 @@ class MainActivity : ComponentActivity() {
         accuracyMeters = null
         totalActiveSeconds = 0.0
         activeSessionStartedNanos = null
+        saveTrip()
+    }
+
+    private fun confirmMaxSpeed(metersPerSecond: Float, nowNanos: Long) {
+        maxConfirmation.add(metersPerSecond, nowNanos / 1_000_000_000.0)?.let { maxSpeedMps = maxOf(maxSpeedMps, it) }
     }
 
     private fun onLocationChanged(location: Location) {
@@ -335,19 +412,32 @@ class MainActivity : ComponentActivity() {
             )
         }
         if (providerSpeed != null) {
-            speedMps = providerSpeed
+            speedMps = TripMath.suppressStandstillNoise(providerSpeed)
+            speedKnown = true
             lastSpeedFixNanos = now
             freshGpsFix = true
-            if (speedMps > maxSpeedMps) maxSpeedMps = speedMps
+            if (speedMps >= TripMath.MOVING_SPEED_MPS) lastMovementNanos = now
+            when {
+                TripMath.canSetMaxSpeed(speedAccuracy) -> {
+                    maxSpeedMps = maxOf(maxSpeedMps, speedMps)
+                    maxConfirmation.reset()
+                }
+                speedAccuracy == null -> confirmMaxSpeed(speedMps, now)
+                else -> maxConfirmation.reset()
+            }
             if (activeSessionStartedNanos == null) {
                 activeSessionStartedNanos = now
                 logEvent("Trip timer started on first reliable speed fix")
             }
         }
 
+        // A rejected reading breaks the run, and positions must not stand in for it.
+        if (candidateSpeed != null && providerSpeed == null) maxConfirmation.reset()
+
         if (TripMath.isUsablePositionFix(horizontalAccuracy, age)) {
             accuracyMeters = horizontalAccuracy
             freshGpsFix = true
+            lastPositionFixNanos = now
             if (activeSessionStartedNanos == null) {
                 activeSessionStartedNanos = now
                 logEvent("Trip timer started on first accurate position fix")
@@ -362,23 +452,28 @@ class MainActivity : ComponentActivity() {
                 val decision = TripMath.evaluateDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)
                 if (decision == SegmentDecision.COUNT) {
                     distanceMeters += metres
-                    val activeSeconds = totalActiveSeconds + ((now - (activeSessionStartedNanos ?: now)) / 1_000_000_000.0)
-                    averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, activeSeconds)
+                    lastMovementNanos = now
+                    updateAverage(now)
                     if (providerSpeed == null && seconds > 0.0) {
                         val derived = (metres / seconds).toFloat().coerceAtLeast(0f)
                         if (TripMath.isReliableSpeed(derived, null, speedMps.takeIf { lastSpeedFixNanos != null }, previousSpeedAge)) {
-                            speedMps = derived
+                            speedMps = TripMath.suppressStandstillNoise(derived)
+                            speedKnown = true
                             lastSpeedFixNanos = now
-                            if (derived > maxSpeedMps) maxSpeedMps = derived
+                            if (candidateSpeed == null && TripMath.canDerivedSpeedSetMax(previousAccuracy, horizontalAccuracy)) {
+                                confirmMaxSpeed(speedMps, now)
+                            } else maxConfirmation.reset()
                         }
                     }
                 }
+                if (decision == SegmentDecision.RESET_ANCHOR) maxConfirmation.reset()
                 if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
             }
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
             accuracyMeters = horizontalAccuracy
             lastLocation = null
+            maxConfirmation.reset()
             if (providerSpeed == null && lastSpeedFixNanos == null) freshGpsFix = false
         }
 
@@ -398,6 +493,7 @@ class MainActivity : ComponentActivity() {
         val deviceLocationEnabled = isDeviceLocationEnabled()
         val gpsEnabled = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
         locationEnabled = deviceLocationEnabled
+        if (hasFineLocationPermission()) permissionBlocked = false
         logEvent("Activity resumed; device Location enabled=" + deviceLocationEnabled + "; GPS provider enabled=" + gpsEnabled + "; wantsTracking=" + wantsTracking)
         if (deviceLocationEnabled && wantsTracking && hasFineLocationPermission() && !tracking) {
             logEvent("Resuming requested GPS tracking after returning to app")
@@ -413,8 +509,10 @@ class MainActivity : ComponentActivity() {
             if (tracking) {
                 logEvent("App backgrounded; tracking stopped for privacy/battery")
             }
+            // wantsTracking is kept so that onResume can continue the trip.
             tracking = false
-            wantsTracking = false
+            keepAwake = false
+            speedKnown = false
             activeSessionStartedNanos?.let { start ->
                 totalActiveSeconds += (SystemClock.elapsedRealtimeNanos() - start) / 1e9
             }
@@ -424,19 +522,10 @@ class MainActivity : ComponentActivity() {
             lastLocation = null
             // Unregister even if our local tracking flag is already false, to guard against stale callbacks.
             runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
+            updateAverage(SystemClock.elapsedRealtimeNanos())
+            saveTrip()
         }
         super.onStop()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putFloat(KEY_MAX_SPEED, maxSpeedMps)
-        outState.putFloat(KEY_AVERAGE, averageMps)
-        outState.putFloat(KEY_DISTANCE, distanceMeters)
-        outState.putDouble(KEY_ACTIVE_SECONDS, totalActiveSeconds + (activeSessionStartedNanos?.let {
-            (SystemClock.elapsedRealtimeNanos() - it) / 1e9
-        } ?: 0.0))
-        outState.putBoolean(KEY_MPH, mph)
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -446,6 +535,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val PREFS_NAME = "trip"
+        private const val SAVE_INTERVAL_NANOS = 5_000_000_000L
         private const val KEY_MAX_SPEED = "trip_max_speed"
         private const val KEY_AVERAGE = "trip_average"
         private const val KEY_DISTANCE = "trip_distance"
@@ -456,76 +547,118 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SpeedometerScreen(
-    speed: Int, maxSpeed: Int, averageSpeed: Int, distance: String,
-    accuracy: String, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
-    onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
-    onOpenLogs: () -> Unit, onOpenAbout: () -> Unit
+    speed: String, maxSpeed: Int, averageSpeed: Int, distance: String,
+    accuracyMeters: Int?, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
+    permissionBlocked: Boolean, onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
+    onOpenAbout: () -> Unit, onFixLocation: () -> Unit
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
-        Column(
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    val header: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(modifier = Modifier.clickable(onClick = onOpenAbout)) {
+                Text("PURE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text("SPEED", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onOpenAbout, modifier = Modifier.size(52.dp)) {
+                    Icon(painterResource(R.drawable.ic_info), contentDescription = "About", tint = Muted)
+                }
+                Box(
+                    modifier = Modifier.heightIn(min = 52.dp).widthIn(min = 80.dp)
+                        .clip(RoundedCornerShape(30.dp)).background(Panel).clickable(onClick = onToggleUnit),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(unit, color = Green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+    val readout: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("CURRENT SPEED", color = Muted, fontSize = 14.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
+            Text(speed, color = Color.White, fontSize = 112.sp, lineHeight = 120.sp,
+                fontWeight = FontWeight.Light, textAlign = TextAlign.Center, maxLines = 1)
+            Text(unit, color = Green, fontSize = 17.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            val signal = accuracyMeters?.let { "±$it m" }
+            val weak = accuracyMeters == null || accuracyMeters > 20
+            val message = when {
+                permissionBlocked -> "PERMISSION NEEDED · TAP TO OPEN SETTINGS"
+                !gpsEnabled -> "LOCATION DISABLED · TAP TO ENABLE"
+                !tracking -> "LOCATION READY · PRESS START"
+                gpsReady && !weak -> "SIGNAL READY · $signal"
+                gpsReady -> "SPEED READY" + (signal?.let { " · $it" } ?: "")
+                signal != null -> "SEARCHING · SIGNAL $signal"
+                else -> "SEARCHING · TRY OPEN SKY"
+            }
+            val needsAction = permissionBlocked || !gpsEnabled
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .clickable(enabled = needsAction, onClick = onFixLocation),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(modifier = Modifier.clickable(onClick = onOpenAbout)) {
-                    Text("PURE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    Text("SPEED", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("LOGS", modifier = Modifier.background(Panel, RoundedCornerShape(30.dp))
-                        .clickable(onClick = onOpenLogs).padding(horizontal = 14.dp, vertical = 10.dp),
-                        color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(unit, modifier = Modifier.background(Panel, RoundedCornerShape(30.dp))
-                        .clickable(onClick = onToggleUnit).padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
+                Text("●", color = if (gpsReady) Green else Amber, fontSize = 11.sp)
+                Text(message, color = if (needsAction || (gpsReady && weak)) Amber else Muted, fontSize = 13.sp)
             }
-            Spacer(Modifier.weight(1f))
-            Text("CURRENT SPEED", color = Muted, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
-            Text(speed.toString(), color = Color.White, fontSize = 104.sp, lineHeight = 112.sp,
-                fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
-            Text(unit, color = Green, fontSize = 15.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("●", color = if (gpsReady) Green else Color(0xFFE6B45C), fontSize = 10.sp)
-                val gpsMessage = when {
-                    !gpsEnabled -> " LOCATION DISABLED · ENABLE LOCATION"
-                    !tracking -> " LOCATION READY · PRESS START"
-                    gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) <= 20 -> " SIGNAL READY  ·  $accuracy"
-                    gpsReady -> " SPEED READY  ·  $accuracy"
-                    tracking && accuracy.startsWith("±") -> " SEARCHING  ·  SIGNAL $accuracy"
-                    else -> " SEARCHING · TRY OPEN SKY"
-                }
-                Text(gpsMessage, color = if (!gpsEnabled || (gpsReady && (accuracy.removePrefix("±").substringBefore(" ").toIntOrNull() ?: 999) > 20)) Color(0xFFE6B45C) else Muted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.weight(1f))
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricCard("MAX SPEED", "$maxSpeed $unit", Modifier.weight(1f))
                 MetricCard("AVERAGE", "$averageSpeed $unit", Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
             MetricCard("TRIP DISTANCE", distance, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(24.dp))
-            Button(onClick = onStartPause, modifier = Modifier.fillMaxWidth().height(58.dp),
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onStartPause, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                Text(if (tracking) "PAUSE" else "START", fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text(if (tracking) "PAUSE" else "START", fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("RESET TRIP", modifier = Modifier.clickable(onClick = onReset).padding(12.dp),
-                color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onReset, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("RESET TRIP", color = Muted, fontSize = 14.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            if (maxWidth > maxHeight) {
+                // Landscape: speed on the left, trip data and buttons on the right.
+                Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        header()
+                        readout()
+                    }
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        controls()
+                    }
+                }
+            } else {
+                // Scrolls only when a small screen or large font size leaves too little room.
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    header()
+                    readout()
+                    controls()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AboutScreen(onBack: () -> Unit) {
+private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
     val context = LocalContext.current
     fun open(action: String, uri: String) {
         runCatching { context.startActivity(Intent(action, Uri.parse(uri))) }
@@ -588,6 +721,8 @@ private fun AboutScreen(onBack: () -> Unit) {
                             AboutLink(R.drawable.ic_support, "Support PureSpeed") {
                                 open(Intent.ACTION_VIEW, "https://buymeacoffee.com/binoycherian")
                             }
+                            AboutDivider()
+                            AboutLink(R.drawable.ic_info, "Debug logs", onClick = onOpenLogs)
                         }
                     }
                     Text(
@@ -661,8 +796,8 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier.background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 17.dp),
         horizontalAlignment = Alignment.Start) {
-        Text(label, color = Muted, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Muted, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
-        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
