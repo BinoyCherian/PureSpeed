@@ -114,7 +114,7 @@ class MainActivityUiTest {
         composeRule.onNodeWithText("No ads. Ever.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("binoy.cherian.pro@gmail.com").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Support PureSpeed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Support PureSpeed").assertDoesNotExist()
     }
 
 }
