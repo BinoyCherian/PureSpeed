@@ -137,6 +137,8 @@ class MainActivity : ComponentActivity() {
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         restoreTrip()
+        // Android recreates the screen for changes such as dark mode or font size; onResume then continues the trip.
+        wantsTracking = savedInstanceState?.getBoolean(STATE_WANTS_TRACKING) ?: false
         logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
         logEvent("Location permission: fine=${checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED}, coarse=${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
         setContent {
@@ -194,6 +196,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_WANTS_TRACKING, wantsTracking)
     }
 
     private fun openSettings() {
@@ -542,6 +549,7 @@ class MainActivity : ComponentActivity() {
         private const val KEY_DISTANCE = "trip_distance"
         private const val KEY_ACTIVE_SECONDS = "trip_active_seconds"
         private const val KEY_MPH = "speed_unit_mph"
+        private const val STATE_WANTS_TRACKING = "wants_tracking"
     }
 }
 
@@ -660,6 +668,7 @@ private fun SpeedometerScreen(
 @Composable
 private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
     val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     fun open(action: String, uri: String) {
         runCatching { context.startActivity(Intent(action, Uri.parse(uri))) }
     }
@@ -697,7 +706,7 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                             fontSize = 24.sp, fontWeight = FontWeight.Light, letterSpacing = 7.sp
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("Version 1.0.0", color = Muted, fontSize = 13.sp)
+                        Text("Version $version", color = Muted, fontSize = 13.sp)
                         Spacer(Modifier.height(40.dp))
                         Text("No ads. Ever.", fontSize = 20.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(10.dp))

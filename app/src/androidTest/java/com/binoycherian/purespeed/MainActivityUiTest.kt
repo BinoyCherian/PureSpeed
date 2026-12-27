@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
@@ -14,6 +15,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.Test
@@ -109,8 +111,31 @@ class MainActivityUiTest {
     }
 
     @Test
+    fun trackingContinuesAfterActivityRecreation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val packageName = instrumentation.targetContext.packageName
+        // Tracking needs Google Play services, which the "default" emulator images do not have.
+        assumeTrue(runCatching {
+            instrumentation.targetContext.packageManager.getPackageInfo("com.google.android.gms", 0)
+        }.isSuccess)
+        instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
+        instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+        composeRule.onNodeWithText("START").performClick()
+        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
+        composeRule.onNodeWithText("PAUSE").performClick()
+    }
+
+    @Test
     fun aboutScreenShowsNoAdsPrivacyAndContactDetails() {
         composeRule.onNodeWithText("PURE").performClick()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        composeRule.onNodeWithText("Version $version").assertExists()
         composeRule.onNodeWithText("No ads. Ever.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("binoy.cherian.pro@gmail.com").performScrollTo().assertIsDisplayed()
