@@ -214,8 +214,6 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
     }
 
-    private fun convert(value: Float): Int = TripMath.toDisplaySpeed(value, mph)
-
     private fun convert(value: Float): Int = TripMath.toDisplaySpeed(value, tracker.mph)
 
     private fun requestTracking() {
