@@ -12,7 +12,7 @@ Your trips and routes are stored only on your phone. The developer does not rece
 
 ## Recording with the screen off
 
-This is off unless you turn it on. When it is on and a trip is running, Pure Speed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you pause the trip, or swipe the app away from recent apps. Android may also ask to show notifications so that you can see and pause the recording.
+This is off unless you turn it on. When it is on and a trip is running, Pure Speed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you press Stop, when you swipe the app away from recent apps, or after 30 minutes without movement. Android may also ask to show notifications so that you can see and stop the recording.
 
 ## Maps and the internet
 
@@ -28,7 +28,7 @@ The app keeps a limited diagnostic log in memory while it is running. Entries ca
 
 ## Data retention and deletion
 
-The current trip and the trips you save stay on your phone until you delete them. **Finish trip** moves the current trip to past trips; **Undo** brings it back for a few seconds. In **Past trips** you can delete one trip or all of them. Clearing the app's data or uninstalling it also removes everything. The app is excluded from Android backup.
+The current trip and the trips you save stay on your phone until you delete them. **Stop** moves the current trip to past trips; **Continue this trip** on the summary brings it back. A trip with no movement for 30 minutes is stopped and saved automatically. In **Past trips** you can delete one trip or all of them. Clearing the app's data or uninstalling it also removes everything. The app is excluded from Android backup.
 
 ## Children
 

@@ -9,9 +9,10 @@
 - Trip **distance**
 - GPS accuracy indicator
 - Route on a map (MapLibre, OpenFreeMap, OpenStreetMap data)
-- Finish a trip to save it (with Undo); past trips stored on the phone, with GPX export, export all as ZIP, and delete
+- Stop saves the trip, with a summary and the option to continue it; a trip left without movement for 30 minutes is saved automatically
+- Past trips stored on the phone, with GPX export, export all as ZIP, and delete
 - Optional recording with the screen off
-- Start, pause, and finish trip controls; portrait and landscape layouts
+- One Start / Stop button; portrait and landscape layouts
 - Clean, dark interface with green accents
 
 ## Privacy

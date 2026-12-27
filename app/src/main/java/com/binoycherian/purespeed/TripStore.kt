@@ -136,8 +136,7 @@ internal class TripStore(private val context: Context) : SQLiteOpenHelper(contex
     }
 
     /** Moves the current route into a new saved trip. */
-    fun saveCurrent(distanceMeters: Float, maxSpeedMps: Float, activeSeconds: Float, done: (Long) -> Unit) = run { db ->
-        val savedAt = System.currentTimeMillis()
+    fun saveCurrent(savedAt: Long, distanceMeters: Float, maxSpeedMps: Float, activeSeconds: Float, done: (Long) -> Unit) = run { db ->
         db.beginTransaction()
         try {
             val id = db.insertOrThrow("trips", null, ContentValues().apply {

@@ -19,8 +19,8 @@ class TrackingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val tracker = Tracker.get(this)
-        if (intent?.action == ACTION_PAUSE || !tracker.tracking) {
-            if (tracker.tracking) tracker.pauseTracking()
+        if (intent?.action == ACTION_STOP || !tracker.tracking) {
+            if (tracker.tracking) tracker.finishTrip()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -55,8 +55,8 @@ class TrackingService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val pause = PendingIntent.getService(
-            this, 1, Intent(this, TrackingService::class.java).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, TrackingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_recording)
@@ -64,13 +64,13 @@ class TrackingService : Service() {
             .setContentText("Your route stays on this phone.")
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Pause", pause).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
     }
 
     private companion object {
         const val CHANNEL = "trip_recording"
         const val ID = 1
-        const val ACTION_PAUSE = "com.binoycherian.purespeed.PAUSE"
+        const val ACTION_STOP = "com.binoycherian.purespeed.STOP"
     }
 }

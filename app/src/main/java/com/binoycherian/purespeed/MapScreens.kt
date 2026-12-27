@@ -302,18 +302,20 @@ internal fun TripMapScreen(
                     }
                     if (hasFastPart) Text("● Fastest part", color = Amber, fontSize = 11.sp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (onToggleTracking != null) {
+                        if (onToggleTracking != null && tracking) {
+                            StopButton(onToggleTracking, Modifier.weight(1f).heightIn(min = 72.dp))
+                        } else if (onToggleTracking != null) {
                             Button(
                                 onClick = onToggleTracking,
                                 modifier = Modifier.weight(1f).heightIn(min = 60.dp),
                                 shape = RoundedCornerShape(18.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
                             ) {
-                                Text(if (tracking) "PAUSE" else if (points.isEmpty()) "START" else "RESUME",
+                                Text(if (points.isEmpty()) "START" else "CONTINUE",
                                     fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        OutlinedButton(
+                        if (!tracking) OutlinedButton(
                             onClick = { shareGpx(context, title, points.toList()) },
                             enabled = points.isNotEmpty(),
                             modifier = (if (onToggleTracking == null) Modifier.weight(1f) else Modifier).heightIn(min = 60.dp),
@@ -334,6 +336,67 @@ internal fun TripMapScreen(
                     sheet(Modifier.padding(8.dp).fillMaxWidth())
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun StopButton(onStop: () -> Unit, modifier: Modifier) {
+    val ink = Color(0xFFF2F7F4)
+    Button(onClick = onStop, modifier = modifier, shape = RoundedCornerShape(24.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Night)) {
+        Box(Modifier.size(18.dp).background(Night, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(12.dp))
+        Text("STOP", fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+    }
+}
+
+/** Shown after a trip stops, until the driver closes it or carries on with the same trip. */
+@Composable
+internal fun TripSavedScreen(
+    store: TripStore, trip: FinishedTrip, mph: Boolean, onDone: () -> Unit, onContinue: () -> Unit
+) {
+    var points by remember(trip.id) { mutableStateOf<List<RoutePoint>>(emptyList()) }
+    LaunchedEffect(trip.id) { store.loadPoints(trip.id) { points = RouteFormats.thin(it, 400) } }
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("✓", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("TRIP SAVED", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+            trip.idleSinceMillis?.let { since ->
+                Text(
+                    "No movement was recorded for 30 minutes, so your trip was stopped and saved. " +
+                        "Last movement: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(since)) + ".",
+                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp),
+                    color = Amber, fontSize = 14.sp
+                )
+            }
+            if (points.size > 1) {
+                RouteSketch(points, Modifier.fillMaxWidth().height(220.dp).background(Panel, RoundedCornerShape(20.dp)))
+            }
+            Text(TripMath.formatDistance(trip.distanceMeters, mph, Locale.getDefault()),
+                fontSize = 48.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Figure("TIME", formatDuration(trip.activeSeconds))
+                Figure("MAX", TripMath.toDisplaySpeed(trip.maxSpeedMps, mph).toString())
+                Figure("AVERAGE", TripMath.toDisplaySpeed(trip.averageMps, mph).toString())
+            }
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
+                Text("DONE", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+            OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                shape = RoundedCornerShape(18.dp)) { Text("Continue this trip", fontSize = 16.sp) }
         }
     }
 }
@@ -416,7 +479,7 @@ internal fun PastTripsScreen(
             }
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (trips != null && list.isEmpty()) {
-                    item { Text("No saved trips yet. Choose Finish trip to keep a trip.", color = Muted) }
+                    item { Text("No saved trips yet. A trip is saved when you press Stop.", color = Muted) }
                 }
                 for ((group, inGroup) in groups) {
                     item(key = group) { Text(group, color = Muted, fontSize = 12.sp) }
