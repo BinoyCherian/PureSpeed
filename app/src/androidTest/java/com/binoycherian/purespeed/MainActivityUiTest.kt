@@ -142,4 +142,22 @@ class MainActivityUiTest {
         composeRule.onNodeWithText("Support PureSpeed").assertDoesNotExist()
     }
 
+    @Test
+    fun mapAndPastTripsOpenAndClose() {
+        composeRule.onNodeWithContentDescription("Open map").performScrollTo().performClick()
+        composeRule.onNodeWithText("THIS TRIP").assertIsDisplayed()
+        composeRule.onNodeWithText("Past trips").performClick()
+        composeRule.onNodeWithText("No saved trips yet", substring = true).assertExists()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+    }
+
+    @Test
+    fun screenOffRecordingIsOffByDefaultAndAsksFirst() {
+        composeRule.onNodeWithText("SCREEN-OFF REC: OFF").performScrollTo().performClick()
+        composeRule.onNodeWithText("Record with screen off?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("SCREEN-OFF REC: OFF").assertExists()
+    }
 }

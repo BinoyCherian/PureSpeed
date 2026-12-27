@@ -174,6 +174,36 @@ def run(apk):
     tap("PAUSE")
     paused = trip()
 
+    step("The full map shows the trip just driven")
+    tap("Open map")
+    wait_for("THIS TRIP")
+    wait_for("RECENTRE")
+    time.sleep(8)
+    screenshot("map")
+    tap("Back")
+    wait_for("CURRENT SPEED")
+
+    step("Screen-off recording keeps counting while another screen is open")
+    shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
+    scroll_to("SCREEN-OFF REC: OFF")
+    tap("SCREEN-OFF REC: OFF")
+    tap("Turn on")
+    wait_for("SCREEN-OFF REC: ON")
+    tap("START")
+    drive(5)
+    before_leaving = metres(metric("TRIP DISTANCE"))
+    shell("input keyevent KEYCODE_HOME")
+    drive(20)
+    screenshot("home-while-recording")
+    launch()
+    after_return = metres(metric("TRIP DISTANCE"))
+    assert after_return > before_leaving + 100, f"Not recorded away from the app: {before_leaving} -> {after_return}"
+    tap("PAUSE")
+    paused = trip()
+    scroll_to("SCREEN-OFF REC: ON")
+    tap("SCREEN-OFF REC: ON")
+    wait_for("SCREEN-OFF REC: OFF")
+
     step("Trip and unit survive a process restart after pausing")
     kill_process()
     launch()
@@ -214,8 +244,8 @@ def run(apk):
 
     step("Reset asks first, then clears the trip")
     tap("RESET TRIP")
-    wait_for("Reset trip?")
-    tap("Reset")
+    wait_for("Reset this trip?")
+    tap("SAVE AND RESET")
     shell("settings put system user_rotation 0")
     time.sleep(3)
     cleared = trip()
@@ -224,6 +254,15 @@ def run(apk):
     launch()
     assert trip() == cleared, "Reset was not saved"
     screenshot("after-reset")
+
+    step("The saved trip is listed, survives a restart and can be deleted")
+    tap("Open map")
+    tap("Past trips")
+    wait_for("Export trip")
+    screenshot("past-trips")
+    tap("Delete all trips")
+    tap("DELETE ALL")
+    wait_for("No saved trips yet. Choose SAVE AND RESET to keep a trip.")
 
 
 def main():

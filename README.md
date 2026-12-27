@@ -1,6 +1,6 @@
 # Pure Speed
 
-**Pure Speed** is a lightweight, offline GPS speedometer for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
+**Pure Speed** is a lightweight GPS speedometer and trip recorder for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
 
 ## Features
 
@@ -8,14 +8,17 @@
 - Trip **maximum speed** and **average speed**
 - Trip **distance**
 - GPS accuracy indicator
+- Route on a map (MapLibre, OpenFreeMap, OpenStreetMap data)
+- Saved trips stored on the phone, with GPX export and delete
+- Optional recording with the screen off
 - Start, pause, and reset trip controls
 - Clean, dark interface with green accents
 
 ## Privacy
 
 - Location access is used to calculate live speed and trip statistics on your device.
-- The app does not declare the Internet permission.
-- Location data is not uploaded or transmitted.
+- Trips and routes are stored only on the phone and are never uploaded.
+- The internet is used only to download the map; the map provider sees the IP address and map area requested.
 - No advertising, analytics, tracking SDKs, or user accounts.
 - Diagnostic logs are limited to 400 entries in memory and are only copied when you explicitly choose Copy Logs.
 
