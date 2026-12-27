@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
@@ -109,8 +110,27 @@ class MainActivityUiTest {
     }
 
     @Test
+    fun trackingContinuesAfterActivityRecreation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val packageName = instrumentation.targetContext.packageName
+        instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
+        instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+        composeRule.onNodeWithText("START").performClick()
+        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
+        composeRule.onNodeWithText("PAUSE").performClick()
+    }
+
+    @Test
     fun aboutScreenShowsNoAdsPrivacyAndContactDetails() {
         composeRule.onNodeWithText("PURE").performClick()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        composeRule.onNodeWithText("Version $version").assertExists()
         composeRule.onNodeWithText("No ads. Ever.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Privacy policy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("binoy.cherian.pro@gmail.com").performScrollTo().assertIsDisplayed()
