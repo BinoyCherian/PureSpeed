@@ -3,6 +3,7 @@ package com.binoycherian.purespeed
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -29,7 +30,9 @@ internal data class FinishedTrip(
     val distanceMeters: Float,
     val maxSpeedMps: Float,
     val averageMps: Float,
-    val activeSeconds: Double
+    val activeSeconds: Double,
+    /** Set when the app stopped the trip itself: the time of the last recorded movement. */
+    val idleSinceMillis: Long? = null
 )
 
 /**
@@ -82,11 +85,12 @@ internal class Tracker private constructor(private val context: Context) {
 
     var wantsTracking = false
 
-    /** The trip just finished, while Undo is still offered. */
+    /** The trip just stopped, until the driver closes its summary. */
     var finished by mutableStateOf<FinishedTrip?>(null)
         private set
     private var lastPositionFixNanos: Long? = null
     private var lastMovementNanos = 0L
+    private var lastMovedAtMillis = 0L
     private var lastSaveNanos = 0L
     private val maxConfirmation = MaxSpeedConfirmation()
     private var lastLocation: Location? = null
@@ -113,6 +117,10 @@ internal class Tracker private constructor(private val context: Context) {
             if (!locationEnabled || (!speedKnown && (positionAge == null || positionAge > 5.0))) freshGpsFix = false
             updateAverage(now)
             updateKeepAwake(now)
+            if (now - lastMovementNanos >= TripMath.IDLE_STOP_MILLIS * 1_000_000L) {
+                stopIdleTrip((now - lastMovementNanos) / 1e9)
+                return
+            }
             // Save while driving so a crash or flat battery loses only a few seconds of the trip.
             if (now - lastSaveNanos >= SAVE_INTERVAL_NANOS) {
                 saveTrip()
@@ -195,11 +203,42 @@ internal class Tracker private constructor(private val context: Context) {
         saveTrip()
     }
 
-    /** Moves the current trip to past trips and starts an empty one. Can be reversed with [undoFinish]. */
-    fun finishTrip() {
-        logEvent("FINISH pressed")
+    val hasTrip: Boolean get() = distanceMeters > 0f || maxSpeedMps > 0f
+
+    /** Call when the driver presses Start or Continue. */
+    fun markStarted() {
+        markMoved()
+        saveTrip()
+    }
+
+    private fun markMoved() {
+        lastMovedAtMillis = System.currentTimeMillis()
+    }
+
+    /**
+     * Stops a trip that was left open, for example after the app was closed, once nothing has moved
+     * for [TripMath.IDLE_STOP_MILLIS]. A trip being tracked is checked once a second instead.
+     */
+    fun stopIfLeftIdle() {
+        if (tracking || !TripMath.isIdle(lastMovedAtMillis, System.currentTimeMillis())) return
+        stopIdleTrip(0.0)
+    }
+
+    /** [idleSeconds] were counted as trip time while standing still, so they are taken out again. */
+    private fun stopIdleTrip(idleSeconds: Double) {
+        logEvent("Stopping: no movement for 30 minutes")
+        val idleSince = lastMovedAtMillis
         pauseTracking()
-        if (distanceMeters <= 0f && maxSpeedMps <= 0f) {
+        totalActiveSeconds = (totalActiveSeconds - idleSeconds).coerceAtLeast(0.0)
+        averageMps = TripMath.averageSpeedMetersPerSecond(distanceMeters, totalActiveSeconds)
+        finishTrip(idleSince.takeIf { it > 0L })
+    }
+
+    /** Stops the current trip, saves it to past trips and leaves an empty one. */
+    fun finishTrip(idleSinceMillis: Long? = null) {
+        logEvent("Trip stopped")
+        pauseTracking()
+        if (!hasTrip) {
             clearTrip()
             return
         }
@@ -209,16 +248,20 @@ internal class Tracker private constructor(private val context: Context) {
         val seconds = totalActiveSeconds
         clearFigures()
         val generation = routeGeneration
-        store.saveCurrent(distance, max, seconds.toFloat()) { id ->
-            if (generation == routeGeneration && !tracking) finished = FinishedTrip(id, distance, max, average, seconds)
+        val savedAt = idleSinceMillis ?: System.currentTimeMillis()
+        store.saveCurrent(savedAt, distance, max, seconds.toFloat()) { id ->
+            if (generation == routeGeneration && !tracking) {
+                setFinishedTrip(FinishedTrip(id, distance, max, average, seconds, idleSinceMillis))
+            }
         }
     }
 
-    fun undoFinish() {
+    /** Turns the stopped trip back into the current one. The caller then starts tracking. */
+    fun continueTrip() {
         val trip = finished ?: return
-        finished = null
-        if (tracking || distanceMeters > 0f || maxSpeedMps > 0f) return
-        logEvent("UNDO pressed")
+        setFinishedTrip(null)
+        if (tracking || hasTrip) return
+        logEvent("Continuing the stopped trip")
         distanceMeters = trip.distanceMeters
         maxSpeedMps = trip.maxSpeedMps
         averageMps = trip.averageMps
@@ -231,8 +274,36 @@ internal class Tracker private constructor(private val context: Context) {
         store.loadPoints(TripStore.CURRENT) { if (generation == routeGeneration) route.addAll(0, it) }
     }
 
-    fun dismissUndo() {
-        finished = null
+    fun dismissFinished() {
+        setFinishedTrip(null)
+    }
+
+    /** Stored too, so the summary is still there if Android ends the app first. */
+    private fun setFinishedTrip(trip: FinishedTrip?) {
+        finished = trip
+        preferences().edit().apply {
+            if (trip == null) remove(KEY_SAVED_ID) else {
+                putLong(KEY_SAVED_ID, trip.id)
+                putFloat(KEY_SAVED_DISTANCE, trip.distanceMeters)
+                putFloat(KEY_SAVED_MAX, trip.maxSpeedMps)
+                putFloat(KEY_SAVED_AVERAGE, trip.averageMps)
+                putFloat(KEY_SAVED_SECONDS, trip.activeSeconds.toFloat())
+                putLong(KEY_SAVED_IDLE_SINCE, trip.idleSinceMillis ?: 0L)
+            }
+        }.apply()
+    }
+
+    private fun restoreFinishedTrip(stored: SharedPreferences): FinishedTrip? {
+        val id = stored.getLong(KEY_SAVED_ID, 0L)
+        if (id == 0L) return null
+        return FinishedTrip(
+            id,
+            stored.getFloat(KEY_SAVED_DISTANCE, 0f),
+            stored.getFloat(KEY_SAVED_MAX, 0f),
+            stored.getFloat(KEY_SAVED_AVERAGE, 0f),
+            stored.getFloat(KEY_SAVED_SECONDS, 0f).toDouble(),
+            stored.getLong(KEY_SAVED_IDLE_SINCE, 0L).takeIf { it > 0L }
+        )
     }
 
     fun deleteEverything(done: () -> Unit) {
@@ -247,7 +318,7 @@ internal class Tracker private constructor(private val context: Context) {
     }
 
     private fun clearFigures() {
-        finished = null
+        setFinishedTrip(null)
         routeGeneration++
         route.clear()
         recorder.reset()
@@ -270,6 +341,10 @@ internal class Tracker private constructor(private val context: Context) {
         totalActiveSeconds = stored.getFloat(KEY_ACTIVE_SECONDS, 0f).toDouble()
         mph = stored.getBoolean(KEY_MPH, false)
         recordInBackground = stored.getBoolean(KEY_BACKGROUND, false)
+        finished = restoreFinishedTrip(stored)
+        lastMovedAtMillis = stored.getLong(KEY_LAST_MOVED, 0L)
+        // A trip left open by an older version has no time yet: start counting now.
+        if (lastMovedAtMillis == 0L && hasTrip) markStarted()
     }
 
     private fun saveTrip() {
@@ -279,6 +354,7 @@ internal class Tracker private constructor(private val context: Context) {
             .putFloat(KEY_DISTANCE, distanceMeters)
             .putFloat(KEY_ACTIVE_SECONDS, activeSeconds(SystemClock.elapsedRealtimeNanos()).toFloat())
             .putBoolean(KEY_MPH, mph)
+            .putLong(KEY_LAST_MOVED, lastMovedAtMillis)
             .apply()
     }
 
@@ -335,7 +411,7 @@ internal class Tracker private constructor(private val context: Context) {
             if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
             speedStaleHandler.removeCallbacks(speedStaleCheck)
             tracking = true
-            finished = null
+            setFinishedTrip(null)
             speedKnown = false
             lastPositionFixNanos = null
             maxConfirmation.reset()
@@ -387,8 +463,8 @@ internal class Tracker private constructor(private val context: Context) {
         }
     }
 
+    /** Stops GPS and the trip timer, keeping the trip open. */
     fun pauseTracking() {
-        logEvent("PAUSE pressed")
         tracking = false
         wantsTracking = false
         speedStaleHandler.removeCallbacks(speedStaleCheck)
@@ -431,7 +507,10 @@ internal class Tracker private constructor(private val context: Context) {
             speedKnown = true
             lastSpeedFixNanos = now
             freshGpsFix = true
-            if (speedMps >= TripMath.MOVING_SPEED_MPS) lastMovementNanos = now
+            if (speedMps >= TripMath.MOVING_SPEED_MPS) {
+                lastMovementNanos = now
+                markMoved()
+            }
             when {
                 TripMath.canSetMaxSpeed(speedAccuracy) -> {
                     maxSpeedMps = maxOf(maxSpeedMps, speedMps)
@@ -468,6 +547,7 @@ internal class Tracker private constructor(private val context: Context) {
                 if (decision == SegmentDecision.COUNT) {
                     distanceMeters += metres
                     lastMovementNanos = now
+                    markMoved()
                     updateAverage(now)
                     if (providerSpeed == null && seconds > 0.0) {
                         val derived = (metres / seconds).toFloat().coerceAtLeast(0f)
@@ -524,6 +604,13 @@ internal class Tracker private constructor(private val context: Context) {
         private const val KEY_ACTIVE_SECONDS = "trip_active_seconds"
         private const val KEY_MPH = "speed_unit_mph"
         private const val KEY_BACKGROUND = "record_in_background"
+        private const val KEY_LAST_MOVED = "trip_last_moved"
+        private const val KEY_SAVED_ID = "saved_id"
+        private const val KEY_SAVED_DISTANCE = "saved_distance"
+        private const val KEY_SAVED_MAX = "saved_max"
+        private const val KEY_SAVED_AVERAGE = "saved_average"
+        private const val KEY_SAVED_SECONDS = "saved_seconds"
+        private const val KEY_SAVED_IDLE_SINCE = "saved_idle_since"
 
         @Volatile private var instance: Tracker? = null
 

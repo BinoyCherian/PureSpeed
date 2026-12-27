@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -54,7 +55,7 @@ class MainActivityUiTest {
         composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("START").assertIsDisplayed()
         composeRule.onNodeWithText("Trips").assertIsDisplayed()
-        composeRule.onNodeWithText("DISTANCE").assertIsDisplayed()
+        composeRule.onNodeWithText("DISTANCE").assertDoesNotExist()
     }
 
     @Test
@@ -67,9 +68,10 @@ class MainActivityUiTest {
     }
 
     @Test
-    fun finishTripIsNotOfferedBeforeATripExists() {
-        composeRule.onNodeWithText("Finish trip").assertDoesNotExist()
-        composeRule.onNodeWithText("0 m").assertIsDisplayed()
+    fun onlyStartIsOfferedBeforeATripExists() {
+        composeRule.onNodeWithText("STOP").assertDoesNotExist()
+        composeRule.onNodeWithText("Stop and save").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Open map").assertDoesNotExist()
     }
 
     private fun openDebugLogs() {
@@ -121,13 +123,13 @@ class MainActivityUiTest {
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
         instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         composeRule.onNodeWithText("START").performClick()
-        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
+        composeRule.onNodeWithText("STOP").assertIsDisplayed()
 
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("PAUSE").assertIsDisplayed()
-        composeRule.onNodeWithText("PAUSE").performClick()
+        composeRule.onNodeWithText("STOP").assertIsDisplayed()
+        composeRule.onNodeWithText("STOP").performClick()
     }
 
     @Test
@@ -144,13 +146,61 @@ class MainActivityUiTest {
 
     @Test
     fun mapAndPastTripsOpenAndClose() {
-        composeRule.onNodeWithContentDescription("Open map").performScrollTo().performClick()
-        composeRule.onNodeWithText("START").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithText("Trips").performClick()
         composeRule.onNodeWithText("No saved trips yet", substring = true).assertExists()
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+    }
+
+    /** Reopens the app as if it had been closed during a trip that last moved [minutesAgo]. */
+    private fun reopenWithOpenTrip(minutesAgo: Int): ActivityScenario<MainActivity> {
+        // Close the first screen before writing: it saves the trip as it goes away.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("trip_distance", 1_000f)
+            .putFloat("trip_max_speed", 10f)
+            .putLong("trip_last_moved", System.currentTimeMillis() - minutesAgo * 60_000L)
+            .commit()
+        return ActivityScenario.launch(targetIntent)
+    }
+
+    private fun waitForText(text: String) {
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun closeSummaryAndDeleteTrips() {
+        composeRule.onNodeWithText("DONE").performScrollTo().performClick()
+        composeRule.onNodeWithText("START").assertIsDisplayed()
+        composeRule.onNodeWithText("Trips").performClick()
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Delete all trips").performClick()
+        composeRule.onNodeWithText("DELETE ALL").performClick()
+        waitForText("No saved trips yet. A trip is saved when you press Stop.")
+    }
+
+    @Test
+    fun openTripCanBeContinuedOrStoppedAndSaved() {
+        reopenWithOpenTrip(minutesAgo = 5).use {
+            composeRule.onNodeWithText("CONTINUE").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Open map").assertExists()
+
+            composeRule.onNodeWithText("Stop and save").performScrollTo().performClick()
+
+            waitForText("TRIP SAVED")
+            composeRule.onNodeWithText("Continue this trip").assertExists()
+            closeSummaryAndDeleteTrips()
+        }
+    }
+
+    @Test
+    fun tripLeftIdleForThirtyMinutesIsSavedAutomatically() {
+        reopenWithOpenTrip(minutesAgo = 31).use {
+            waitForText("TRIP SAVED")
+            composeRule.onNodeWithText("No movement was recorded", substring = true).assertExists()
+            closeSummaryAndDeleteTrips()
+        }
     }
 
     @Test

@@ -92,6 +92,12 @@ def rotated():
     return shell("settings get system user_rotation").strip() == "1"
 
 
+def press(text, x_fraction=0.5):
+    """Taps a button that may be below the fold."""
+    scroll_to(text, x_fraction)
+    tap(text)
+
+
 def toggle_screen_off_recording(confirm):
     tap("Settings")
     tap("Keep recording with screen off")
@@ -144,9 +150,9 @@ def metres(distance):
     return number(distance) * factor
 
 
-def launch():
+def launch(expect="About"):
     shell(f"am start -W -n {PACKAGE}/.MainActivity")
-    wait_for("Settings", 90)
+    wait_for(expect, 90)
 
 
 def kill_process():
@@ -171,7 +177,7 @@ def run(apk):
     step("Select MPH, then track a simulated drive")
     tap("KM/H")
     wait_for("MPH")
-    tap("START")
+    press("START")
     drive(25)
     screenshot("tracking")
     driving = trip()
@@ -180,50 +186,59 @@ def run(apk):
     assert number(driving["MAX"]) > 0, f"No maximum recorded: {driving}"
     assert number(driving["AVERAGE"]) > 0, f"No average recorded: {driving}"
     assert number(driving["MAX"]) < 60, f"Implausible maximum for a 25 mph drive: {driving}"
-    tap("PAUSE")
-    paused = trip()
 
-    step("The full map shows the trip just driven")
-    tap("Open map")
-    wait_for("Show whole route")
+    step("The full map shows the trip being driven")
+    press("Open map")
+    wait_for("STOP")
     time.sleep(8)
     screenshot("map")
     tap("Back")
-    wait_for("Settings")
+    wait_for("About")
+
+    step("Stop saves the trip, and it can be continued")
+    press("STOP")
+    wait_for("TRIP SAVED")
+    screenshot("trip-saved")
+    press("Continue this trip")
+    wait_for("STOP")
+    assert metres(metric("DISTANCE")) >= metres(driving["DISTANCE"]), "The continued trip lost distance"
+    press("STOP")
+    press("DONE")
+    wait_for("START")
+    assert "DISTANCE" not in labels(), "Figures still shown after stopping"
 
     step("Screen-off recording keeps counting while another screen is open")
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
     toggle_screen_off_recording(confirm=True)
-    tap("RESUME")
-    drive(5)
+    press("START")
+    drive(10)
     before_leaving = metres(metric("DISTANCE"))
     shell("input keyevent KEYCODE_HOME")
     drive(20)
     screenshot("home-while-recording")
-    launch()
+    launch("STOP")
     after_return = metres(metric("DISTANCE"))
     assert after_return > before_leaving + 100, f"Not recorded away from the app: {before_leaving} -> {after_return}"
-    tap("PAUSE")
-    paused = trip()
+    press("STOP")
+    press("DONE")
+    wait_for("START")
     toggle_screen_off_recording(confirm=False)
 
-    step("Trip and unit survive a process restart after pausing")
-    kill_process()
-    launch()
-    assert trip() == paused, f"Expected {paused}, got {trip()}"
-    assert "MPH" in labels(), "Unit was not restored"
-
     step("A process killed mid-drive keeps the periodically saved trip")
-    tap("RESUME")
-    drive(20)
+    press("START")
+    drive(25)
     before_kill = trip()
     kill_process()
     launch()
     restored = trip()
     print(before_kill, restored)
     # Up to one save interval of driving (about 55 m) may be lost.
-    assert metres(restored["DISTANCE"]) > metres(paused["DISTANCE"]), "Nothing was saved while driving"
+    assert metres(restored["DISTANCE"]) > 0, "Nothing was saved while driving"
     assert metres(restored["DISTANCE"]) >= metres(before_kill["DISTANCE"]) - 120, "Too much was lost"
+    assert "MPH" in labels(), "Unit was not restored"
+    kill_process()
+    launch()
+    assert trip() == restored, f"Expected {restored}, got {trip()}"
 
     step("About screen and debug logs")
     tap("About")
@@ -235,37 +250,35 @@ def run(apk):
     screenshot("debug-logs")
     tap("BACK")
     tap("Back")
-    wait_for("Settings")
+    wait_for("About")
 
     step("Landscape layout")
     shell("settings put system user_rotation 1")
     time.sleep(3)
-    wait_for("Settings")
+    wait_for("About")
     screenshot("landscape")
     assert trip() == restored, "Rotation changed the trip"
-    scroll_to("Finish trip", x_fraction=0.75)
 
-    step("Finishing saves the trip and clears the figures")
-    tap("Finish trip")
-    wait_for("UNDO")
+    step("Stopping an open trip saves it, and the summary survives a restart")
+    press("Stop and save", x_fraction=0.75)
+    wait_for("TRIP SAVED")
     shell("settings put system user_rotation 0")
     time.sleep(3)
-    cleared = trip()
-    assert cleared == {"MAX": "0", "AVERAGE": "0", "DISTANCE": "0 ft"}, cleared
     kill_process()
-    launch()
-    assert trip() == cleared, "Finishing was not saved"
-    screenshot("after-finish")
+    launch("TRIP SAVED")
+    press("DONE")
+    wait_for("START")
+    screenshot("after-stop")
 
-    step("The saved trip is listed, survives a restart and can be deleted")
+    step("The saved trips are listed and can be deleted")
     tap("Trips")
     wait_for("Trip options")
-    wait_for("Export all trips (1)")
+    wait_for("Export all trips (3)")
     screenshot("past-trips")
     tap("More options")
     tap("Delete all trips")
     tap("DELETE ALL")
-    wait_for("No saved trips yet. Choose Finish trip to keep a trip.")
+    wait_for("No saved trips yet. A trip is saved when you press Stop.")
 
 
 def main():

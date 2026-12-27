@@ -147,6 +147,13 @@ internal object TripMath {
         val result = (distanceMeters / activeSeconds).toFloat()
         return result.takeIf { it.isFinite() } ?: 0f
     }
+
+    /** A trip with no movement for this long is stopped and saved. */
+    const val IDLE_STOP_MILLIS = 30 * 60_000L
+
+    /** [lastMovedMillis] is zero when nothing is known yet, which is never idle. */
+    fun isIdle(lastMovedMillis: Long, nowMillis: Long): Boolean =
+        lastMovedMillis > 0L && nowMillis - lastMovedMillis >= IDLE_STOP_MILLIS
 }
 
 /**
@@ -172,4 +179,5 @@ internal class MaxSpeedConfirmation {
         const val READINGS = 3
         const val MAX_GAP_SECONDS = 3.0
     }
+
 }
