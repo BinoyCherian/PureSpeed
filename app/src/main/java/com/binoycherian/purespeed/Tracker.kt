@@ -24,6 +24,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+internal data class FinishedTrip(
+    val id: Long,
+    val distanceMeters: Float,
+    val maxSpeedMps: Float,
+    val averageMps: Float,
+    val activeSeconds: Double
+)
+
 /**
  * Owns GPS tracking and the current trip. It lives as long as the app process, so recording can
  * continue with the screen off while [TrackingService] is running. Main thread only.
@@ -73,6 +81,10 @@ internal class Tracker private constructor(private val context: Context) {
     val recordingInBackground: Boolean get() = tracking && serviceRequested
 
     var wantsTracking = false
+
+    /** The trip just finished, while Undo is still offered. */
+    var finished by mutableStateOf<FinishedTrip?>(null)
+        private set
     private var lastPositionFixNanos: Long? = null
     private var lastMovementNanos = 0L
     private var lastSaveNanos = 0L
@@ -183,12 +195,59 @@ internal class Tracker private constructor(private val context: Context) {
         saveTrip()
     }
 
-    /** Clears the current trip, first keeping it in past trips when [keep] is true. */
-    fun resetTrip(keep: Boolean) {
-        logEvent("RESET pressed")
+    /** Moves the current trip to past trips and starts an empty one. Can be reversed with [undoFinish]. */
+    fun finishTrip() {
+        logEvent("FINISH pressed")
         pauseTracking()
-        if (keep) store.saveCurrent(distanceMeters, maxSpeedMps, totalActiveSeconds.toFloat())
-        else store.clearCurrent()
+        if (distanceMeters <= 0f && maxSpeedMps <= 0f) {
+            clearTrip()
+            return
+        }
+        val distance = distanceMeters
+        val max = maxSpeedMps
+        val average = averageMps
+        val seconds = totalActiveSeconds
+        clearFigures()
+        val generation = routeGeneration
+        store.saveCurrent(distance, max, seconds.toFloat()) { id ->
+            if (generation == routeGeneration && !tracking) finished = FinishedTrip(id, distance, max, average, seconds)
+        }
+    }
+
+    fun undoFinish() {
+        val trip = finished ?: return
+        finished = null
+        if (tracking || distanceMeters > 0f || maxSpeedMps > 0f) return
+        logEvent("UNDO pressed")
+        distanceMeters = trip.distanceMeters
+        maxSpeedMps = trip.maxSpeedMps
+        averageMps = trip.averageMps
+        totalActiveSeconds = trip.activeSeconds
+        saveTrip()
+        val generation = ++routeGeneration
+        route.clear()
+        recorder.reset()
+        store.reopen(trip.id)
+        store.loadPoints(TripStore.CURRENT) { if (generation == routeGeneration) route.addAll(0, it) }
+    }
+
+    fun dismissUndo() {
+        finished = null
+    }
+
+    fun deleteEverything(done: () -> Unit) {
+        pauseTracking()
+        clearTrip()
+        store.deleteAll(done)
+    }
+
+    private fun clearTrip() {
+        store.clearCurrent()
+        clearFigures()
+    }
+
+    private fun clearFigures() {
+        finished = null
         routeGeneration++
         route.clear()
         recorder.reset()
@@ -199,11 +258,6 @@ internal class Tracker private constructor(private val context: Context) {
         totalActiveSeconds = 0.0
         activeSessionStartedNanos = null
         saveTrip()
-    }
-
-    fun deleteEverything(done: () -> Unit) {
-        resetTrip(keep = false)
-        store.deleteAll(done)
     }
 
     private fun preferences() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -281,6 +335,7 @@ internal class Tracker private constructor(private val context: Context) {
             if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
             speedStaleHandler.removeCallbacks(speedStaleCheck)
             tracking = true
+            finished = null
             speedKnown = false
             lastPositionFixNanos = null
             maxConfirmation.reset()
@@ -412,9 +467,6 @@ internal class Tracker private constructor(private val context: Context) {
                 val decision = TripMath.evaluateDistanceSegment(seconds, metres, previousAccuracy, horizontalAccuracy)
                 if (decision == SegmentDecision.COUNT) {
                     distanceMeters += metres
-                    val points = recorder.record(previous.toFix(), location.toFix())
-                    route.addAll(points)
-                    store.addPoints(points)
                     lastMovementNanos = now
                     updateAverage(now)
                     if (providerSpeed == null && seconds > 0.0) {
@@ -428,6 +480,11 @@ internal class Tracker private constructor(private val context: Context) {
                             } else maxConfirmation.reset()
                         }
                     }
+                    // Only a speed measured from this very update belongs to these points.
+                    val pointSpeed = if (lastSpeedFixNanos == now) speedMps else 0f
+                    val points = recorder.record(previous.toFix(pointSpeed), location.toFix(pointSpeed))
+                    route.addAll(points)
+                    store.addPoints(points)
                 }
                 if (decision == SegmentDecision.RESET_ANCHOR) maxConfirmation.reset()
                 if (decision != SegmentDecision.KEEP_ANCHOR) lastLocation = location
@@ -456,8 +513,7 @@ internal class Tracker private constructor(private val context: Context) {
         }
     }
 
-    private fun Location.toFix() = Fix(latitude, longitude, time, speedMps)
-
+    private fun Location.toFix(speed: Float) = Fix(latitude, longitude, time, speed)
 
     companion object {
         const val PREFS_NAME = "trip"

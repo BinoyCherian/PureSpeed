@@ -24,7 +24,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,8 +37,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -46,14 +54,14 @@ internal val Green = Color(0xFF69E6A4)
 internal val Muted = Color(0xFF91A198)
 internal val Amber = Color(0xFFE6B45C)
 
-private enum class Page { SPEEDOMETER, ABOUT, LOGS, MAP, TRIPS, SAVED_TRIP }
+private enum class Page { SPEEDOMETER, SETTINGS, ABOUT, LOGS, MAP, TRIPS, SAVED_TRIP }
 
 class MainActivity : ComponentActivity() {
     private lateinit var tracker: Tracker
     private var page by mutableStateOf(Page.SPEEDOMETER)
     private var openedTrip by mutableStateOf<SavedTrip?>(null)
     private var permissionBlocked by mutableStateOf(false)
-    private var confirmReset by mutableStateOf(false)
+    private var aboutFromSettings = false
     private var explainBackground by mutableStateOf(false)
 
     private val permissionRequest = registerForActivityResult(
@@ -106,15 +114,26 @@ class MainActivity : ComponentActivity() {
                         onClear = { tracker.debugLogs.clear(); tracker.logEvent("Log cleared by user") }
                     )
                     Page.ABOUT -> AboutScreen(onBack = { goBack() }, onOpenLogs = { page = Page.LOGS })
+                    Page.SETTINGS -> SettingsScreen(
+                        recordInBackground = tracker.recordInBackground,
+                        onToggleBackground = {
+                            if (tracker.recordInBackground) tracker.chooseBackgroundRecording(false)
+                            else explainBackground = true
+                        },
+                        onOpenAbout = { aboutFromSettings = true; page = Page.ABOUT },
+                        onBack = { goBack() }
+                    )
                     Page.MAP -> TripMapScreen(
                         title = "THIS TRIP",
                         points = tracker.route,
                         distance = distance,
                         activeTime = formatDuration(tracker.activeSeconds()),
                         maxSpeed = "${convert(tracker.maxSpeedMps)} $unit",
-                        liveSpeed = if (tracker.tracking && tracker.speedKnown) "${convert(tracker.speedMps)} $unit" else null,
+                        unit = unit,
+                        liveSpeed = if (tracker.tracking && !tracker.speedKnown) "--" else convert(tracker.speedMps).toString(),
+                        tracking = tracker.tracking,
                         onBack = { goBack() },
-                        onPastTrips = { page = Page.TRIPS }
+                        onToggleTracking = { if (tracker.tracking) tracker.pauseTracking() else requestTracking() }
                     )
                     Page.TRIPS -> PastTripsScreen(
                         store = tracker.store,
@@ -135,37 +154,28 @@ class MainActivity : ComponentActivity() {
                         accuracyMeters = tracker.accuracyMeters?.roundToInt(),
                         unit = unit,
                         tracking = tracker.tracking,
+                        hasTrip = tracker.distanceMeters > 0f || tracker.maxSpeedMps > 0f,
+                        justFinished = tracker.finished,
                         gpsReady = tracker.freshGpsFix,
                         gpsEnabled = tracker.locationEnabled,
                         permissionBlocked = permissionBlocked,
-                        recordInBackground = tracker.recordInBackground,
                         onToggleUnit = { tracker.toggleUnit() },
                         onStartPause = { if (tracker.tracking) tracker.pauseTracking() else requestTracking() },
-                        onReset = {
-                            if (tracker.distanceMeters > 0f || tracker.maxSpeedMps > 0f) confirmReset = true
-                            else tracker.resetTrip(keep = false)
-                        },
-                        onToggleBackground = {
-                            if (tracker.recordInBackground) tracker.chooseBackgroundRecording(false)
-                            else explainBackground = true
-                        },
-                        onOpenMap = { page = Page.MAP },
-                        onOpenAbout = { page = Page.ABOUT },
+                        onFinish = { tracker.finishTrip() },
+                        onUndo = { tracker.undoFinish() },
+                        onUndoExpired = { tracker.dismissUndo() },
+                        onOpenMap = { open(Page.MAP) },
+                        onOpenTrips = { open(Page.TRIPS) },
+                        onOpenSettings = { open(Page.SETTINGS) },
+                        onOpenAbout = { aboutFromSettings = false; open(Page.ABOUT) },
                         onFixLocation = { openSettings() }
-                    )
-                }
-                if (confirmReset) {
-                    ResetDialog(
-                        onSave = { confirmReset = false; tracker.resetTrip(keep = true) },
-                        onDiscard = { confirmReset = false; tracker.resetTrip(keep = false) },
-                        onCancel = { confirmReset = false }
                     )
                 }
                 if (explainBackground) {
                     AlertDialog(
                         onDismissRequest = { explainBackground = false },
                         title = { Text("Record with screen off?") },
-                        text = { Text("While a trip is running, PureSpeed will keep using your location when the screen is off or another app is open, and show a notification. It stops when you pause, reset or swipe the app away. Your route stays on this phone. This uses more battery.") },
+                        text = { Text("While a trip is running, PureSpeed will keep using your location when the screen is off or another app is open, and show a notification. It stops when you pause or swipe the app away. Your route stays on this phone. This uses more battery.") },
                         confirmButton = { TextButton(onClick = { explainBackground = false; enableBackgroundRecording() }) { Text("Turn on") } },
                         dismissButton = { TextButton(onClick = { explainBackground = false }) { Text("Cancel") } }
                     )
@@ -174,10 +184,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun open(next: Page) {
+        // Undo is only offered until the driver moves on.
+        tracker.dismissUndo()
+        page = next
+    }
+
     private fun goBack() {
         page = when (page) {
             Page.LOGS -> Page.ABOUT
-            Page.TRIPS -> Page.MAP
+            Page.ABOUT -> if (aboutFromSettings) Page.SETTINGS else Page.SPEEDOMETER
             Page.SAVED_TRIP -> Page.TRIPS
             else -> Page.SPEEDOMETER
         }
@@ -254,26 +270,37 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SpeedometerScreen(
     speed: String, maxSpeed: Int, averageSpeed: Int, distance: String,
-    route: List<RoutePoint>, accuracyMeters: Int?, unit: String, tracking: Boolean, gpsReady: Boolean, gpsEnabled: Boolean,
-    permissionBlocked: Boolean, recordInBackground: Boolean, onToggleUnit: () -> Unit, onStartPause: () -> Unit, onReset: () -> Unit,
-    onToggleBackground: () -> Unit, onOpenMap: () -> Unit, onOpenAbout: () -> Unit, onFixLocation: () -> Unit
+    route: List<RoutePoint>, accuracyMeters: Int?, unit: String, tracking: Boolean, hasTrip: Boolean,
+    justFinished: FinishedTrip?, gpsReady: Boolean, gpsEnabled: Boolean, permissionBlocked: Boolean,
+    onToggleUnit: () -> Unit, onStartPause: () -> Unit, onFinish: () -> Unit, onUndo: () -> Unit,
+    onUndoExpired: () -> Unit, onOpenMap: () -> Unit, onOpenTrips: () -> Unit, onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit, onFixLocation: () -> Unit
 ) {
+    if (justFinished != null) {
+        LaunchedEffect(justFinished) {
+            delay(8_000)
+            onUndoExpired()
+        }
+    }
     val header: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.clickable(onClick = onOpenAbout)) {
-                Text("PURE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("SPEED", color = Green, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Column(modifier = Modifier.clickable(onClick = onOpenAbout).semantics { contentDescription = "About" }) {
+                Text("PURE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("SPEED", color = Green, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(onClick = onOpenAbout, modifier = Modifier.size(52.dp)) {
-                    Icon(painterResource(R.drawable.ic_info), contentDescription = "About", tint = Muted)
+                TextButton(onClick = onOpenTrips, modifier = Modifier.heightIn(min = 48.dp).background(Panel, RoundedCornerShape(24.dp))) {
+                    Text("Trips", color = Color.White)
+                }
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).background(Panel, CircleShape)) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
                 }
                 Box(
-                    modifier = Modifier.heightIn(min = 52.dp).widthIn(min = 80.dp)
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp)
                         .clip(RoundedCornerShape(30.dp)).background(Panel).clickable(onClick = onToggleUnit),
                     contentAlignment = Alignment.Center
                 ) {
@@ -282,18 +309,20 @@ private fun SpeedometerScreen(
             }
         }
     }
-    val readout: @Composable () -> Unit = {
+    val readout: @Composable (Dp) -> Unit = { digits ->
+        // Sized from the screen, not the font setting, so three digits always fit.
+        val digitSize = with(LocalDensity.current) { digits.toSp() }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("CURRENT SPEED", color = Muted, fontSize = 14.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
-            Text(speed, color = Color.White, fontSize = 112.sp, lineHeight = 120.sp,
+            Text(speed, color = Color.White, fontSize = digitSize, lineHeight = digitSize,
                 fontWeight = FontWeight.Light, textAlign = TextAlign.Center, maxLines = 1)
-            Text(unit, color = Green, fontSize = 17.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+            Text(unit, color = Green, fontSize = 18.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             val signal = accuracyMeters?.let { "±$it m" }
             val weak = accuracyMeters == null || accuracyMeters > 20
             val message = when {
                 permissionBlocked -> "PERMISSION NEEDED · TAP TO OPEN SETTINGS"
                 !gpsEnabled -> "LOCATION DISABLED · TAP TO ENABLE"
+                !tracking && hasTrip -> "TRIP PAUSED"
                 !tracking -> "LOCATION READY · PRESS START"
                 gpsReady && !weak -> "SIGNAL READY · $signal"
                 gpsReady -> "SPEED READY" + (signal?.let { " · $it" } ?: "")
@@ -312,30 +341,45 @@ private fun SpeedometerScreen(
             }
         }
     }
-    val controls: @Composable (Int) -> Unit = { mapHeight ->
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard("MAX SPEED", "$maxSpeed $unit", Modifier.weight(1f))
-                MetricCard("AVERAGE", "$averageSpeed $unit", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
-            TripMapCard(distance, route, mapHeight.dp, onOpenMap)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onStartPause, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                Text(if (tracking) "PAUSE" else "START", fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = onReset, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("RESET TRIP", color = Muted, fontSize = 13.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
+    val controls: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (justFinished != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Trip saved", modifier = Modifier.weight(1f))
+                    TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) { Text("UNDO") }
                 }
-                TextButton(onClick = onToggleBackground, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(
-                        "SCREEN-OFF REC: " + if (recordInBackground) "ON" else "OFF",
-                        color = if (recordInBackground) Green else Muted, fontSize = 13.sp, letterSpacing = 1.sp
-                    )
+            }
+            Row(modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(vertical = 14.dp)) {
+                Stat("DISTANCE", distance, Modifier.weight(1f))
+                Stat("MAX", maxSpeed.toString(), Modifier.weight(1f))
+                Stat("AVERAGE", averageSpeed.toString(), Modifier.weight(1f))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
+                    .clickable(onClick = onOpenMap).semantics { contentDescription = "Open map" }
+                    .heightIn(min = 60.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RouteSketch(remember(route.size) { RouteFormats.thin(route.toList(), 120) }, Modifier.size(90.dp, 44.dp))
+                Text("View route ›", color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onStartPause, modifier = Modifier.weight(1f).heightIn(min = 72.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
+                    Text(if (tracking) "PAUSE" else if (hasTrip) "RESUME" else "START",
+                        fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                }
+                // Only offered when paused, so it cannot be hit by mistake while driving.
+                if (!tracking && hasTrip) {
+                    OutlinedButton(onClick = onFinish, modifier = Modifier.weight(1f).heightIn(min = 72.dp),
+                        shape = RoundedCornerShape(20.dp)) {
+                        Text("Finish trip", fontSize = 16.sp)
+                    }
                 }
             }
         }
@@ -347,26 +391,73 @@ private fun SpeedometerScreen(
         ) {
             if (maxWidth > maxHeight) {
                 // Landscape: speed on the left, trip data and buttons on the right.
+                val digits = minOf(maxHeight * 0.55f, maxWidth * 0.26f)
                 Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        header()
-                        readout()
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        readout(digits)
                     }
-                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        controls(110)
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        header()
+                        controls()
                     }
                 }
             } else {
                 // Scrolls only when a small screen or large font size leaves too little room.
-                val mapHeight = (maxHeight.value.toInt() - 510).coerceIn(96, 150)
+                val digits = minOf(maxHeight * 0.21f, maxWidth * 0.48f)
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     header()
-                    readout()
-                    controls(mapHeight)
+                    readout(digits)
+                    controls()
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    recordInBackground: Boolean, onToggleBackground: () -> Unit, onOpenAbout: () -> Unit, onBack: () -> Unit
+) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                }
+                Text("SETTINGS", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
+                    .toggleable(value = recordInBackground, role = Role.Switch, onValueChange = { onToggleBackground() })
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Keep recording with screen off", fontSize = 15.sp)
+                    Text("Shows a notification and uses more battery.", color = Muted, fontSize = 12.sp)
+                }
+                Switch(checked = recordInBackground, onCheckedChange = null)
+            }
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
+                AboutLink(R.drawable.ic_info, "About and privacy", onClick = onOpenAbout)
             }
         }
     }
@@ -501,15 +592,5 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
                 else logs.forEach { Text(it, color = Color(0xFFD5E2D9), fontSize = 11.sp, lineHeight = 16.sp) }
             }
         }
-    }
-}
-
-@Composable
-private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 17.dp),
-        horizontalAlignment = Alignment.Start) {
-        Text(label, color = Muted, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(8.dp))
-        Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }

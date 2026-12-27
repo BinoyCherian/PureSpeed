@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -50,10 +51,10 @@ class MainActivityUiTest {
 
     @Test
     fun mainScreenShowsCoreSpeedometerControls() {
-        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("START").assertIsDisplayed()
-        composeRule.onNodeWithText("RESET TRIP").assertIsDisplayed()
-        composeRule.onNodeWithText("TRIP DISTANCE").assertIsDisplayed()
+        composeRule.onNodeWithText("Trips").assertIsDisplayed()
+        composeRule.onNodeWithText("DISTANCE").assertIsDisplayed()
     }
 
     @Test
@@ -66,10 +67,9 @@ class MainActivityUiTest {
     }
 
     @Test
-    fun resetKeepsTripStatisticsAtZeroWhenAlreadyIdle() {
-        composeRule.onNodeWithText("RESET TRIP").performClick()
+    fun finishTripIsNotOfferedBeforeATripExists() {
+        composeRule.onNodeWithText("Finish trip").assertDoesNotExist()
         composeRule.onNodeWithText("0 m").assertIsDisplayed()
-        composeRule.onAllNodesWithText("0 KM/H").assertCountEquals(2)
     }
 
     private fun openDebugLogs() {
@@ -84,7 +84,7 @@ class MainActivityUiTest {
 
         composeRule.onNodeWithText("BACK").performClick()
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
     @Test
@@ -132,7 +132,7 @@ class MainActivityUiTest {
 
     @Test
     fun aboutScreenShowsNoAdsPrivacyAndContactDetails() {
-        composeRule.onNodeWithText("PURE").performClick()
+        composeRule.onNodeWithContentDescription("About").performClick()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         composeRule.onNodeWithText("Version $version").assertExists()
@@ -145,19 +145,20 @@ class MainActivityUiTest {
     @Test
     fun mapAndPastTripsOpenAndClose() {
         composeRule.onNodeWithContentDescription("Open map").performScrollTo().performClick()
-        composeRule.onNodeWithText("THIS TRIP").assertIsDisplayed()
-        composeRule.onNodeWithText("Past trips").performClick()
+        composeRule.onNodeWithText("START").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.onNodeWithText("Trips").performClick()
         composeRule.onNodeWithText("No saved trips yet", substring = true).assertExists()
         composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.onNodeWithText("CURRENT SPEED").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
     @Test
     fun screenOffRecordingIsOffByDefaultAndAsksFirst() {
-        composeRule.onNodeWithText("SCREEN-OFF REC: OFF").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithText("Keep recording with screen off").assertIsOff().performClick()
         composeRule.onNodeWithText("Record with screen off?").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.onNodeWithText("SCREEN-OFF REC: OFF").assertExists()
+        composeRule.onNodeWithText("Keep recording with screen off").assertIsOff()
     }
 }

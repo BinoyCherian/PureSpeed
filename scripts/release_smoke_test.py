@@ -92,6 +92,15 @@ def rotated():
     return shell("settings get system user_rotation").strip() == "1"
 
 
+def toggle_screen_off_recording(confirm):
+    tap("Settings")
+    tap("Keep recording with screen off")
+    if confirm:
+        tap("Turn on")
+    tap("Back")
+    wait_for("Settings")
+
+
 def screenshot(name):
     with open(OUTPUT / f"{name}.png", "wb") as image:
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=image, timeout=60, check=True)
@@ -115,7 +124,7 @@ def metric(title):
         card = next((n for n in nodes if n[0] == title), None)
         if card:
             _, x, y = card
-            below = [n for n in nodes if n[2] > y and abs(n[1] - x) < 200]
+            below = [n for n in nodes if n[2] > y and abs(n[1] - x) < 150]
             if below:
                 return min(below, key=lambda n: n[2])[0]
         time.sleep(1)
@@ -123,7 +132,7 @@ def metric(title):
 
 
 def trip():
-    return {title: metric(title) for title in ("MAX SPEED", "AVERAGE", "TRIP DISTANCE")}
+    return {title: metric(title) for title in ("MAX", "AVERAGE", "DISTANCE")}
 
 
 def number(value):
@@ -137,7 +146,7 @@ def metres(distance):
 
 def launch():
     shell(f"am start -W -n {PACKAGE}/.MainActivity")
-    wait_for("CURRENT SPEED", 90)
+    wait_for("Settings", 90)
 
 
 def kill_process():
@@ -167,42 +176,36 @@ def run(apk):
     screenshot("tracking")
     driving = trip()
     print(driving)
-    assert metres(driving["TRIP DISTANCE"]) > 50, f"No distance recorded: {driving}"
-    assert number(driving["MAX SPEED"]) > 0, f"No maximum recorded: {driving}"
+    assert metres(driving["DISTANCE"]) > 50, f"No distance recorded: {driving}"
+    assert number(driving["MAX"]) > 0, f"No maximum recorded: {driving}"
     assert number(driving["AVERAGE"]) > 0, f"No average recorded: {driving}"
-    assert number(driving["MAX SPEED"]) < 60, f"Implausible maximum for a 25 mph drive: {driving}"
+    assert number(driving["MAX"]) < 60, f"Implausible maximum for a 25 mph drive: {driving}"
     tap("PAUSE")
     paused = trip()
 
     step("The full map shows the trip just driven")
     tap("Open map")
-    wait_for("THIS TRIP")
-    wait_for("RECENTRE")
+    wait_for("Show whole route")
     time.sleep(8)
     screenshot("map")
     tap("Back")
-    wait_for("CURRENT SPEED")
+    wait_for("Settings")
 
     step("Screen-off recording keeps counting while another screen is open")
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
-    scroll_to("SCREEN-OFF REC: OFF")
-    tap("SCREEN-OFF REC: OFF")
-    tap("Turn on")
-    wait_for("SCREEN-OFF REC: ON")
-    tap("START")
+    toggle_screen_off_recording(confirm=True)
+    tap("RESUME")
     drive(5)
-    before_leaving = metres(metric("TRIP DISTANCE"))
+    before_leaving = metres(metric("DISTANCE"))
     shell("input keyevent KEYCODE_HOME")
     drive(20)
     screenshot("home-while-recording")
     launch()
-    after_return = metres(metric("TRIP DISTANCE"))
+    after_return = metres(metric("DISTANCE"))
     assert after_return > before_leaving + 100, f"Not recorded away from the app: {before_leaving} -> {after_return}"
     tap("PAUSE")
     paused = trip()
-    scroll_to("SCREEN-OFF REC: ON")
-    tap("SCREEN-OFF REC: ON")
-    wait_for("SCREEN-OFF REC: OFF")
+    toggle_screen_off_recording(confirm=False)
 
     step("Trip and unit survive a process restart after pausing")
     kill_process()
@@ -211,7 +214,7 @@ def run(apk):
     assert "MPH" in labels(), "Unit was not restored"
 
     step("A process killed mid-drive keeps the periodically saved trip")
-    tap("START")
+    tap("RESUME")
     drive(20)
     before_kill = trip()
     kill_process()
@@ -219,8 +222,8 @@ def run(apk):
     restored = trip()
     print(before_kill, restored)
     # Up to one save interval of driving (about 55 m) may be lost.
-    assert metres(restored["TRIP DISTANCE"]) > metres(paused["TRIP DISTANCE"]), "Nothing was saved while driving"
-    assert metres(restored["TRIP DISTANCE"]) >= metres(before_kill["TRIP DISTANCE"]) - 120, "Too much was lost"
+    assert metres(restored["DISTANCE"]) > metres(paused["DISTANCE"]), "Nothing was saved while driving"
+    assert metres(restored["DISTANCE"]) >= metres(before_kill["DISTANCE"]) - 120, "Too much was lost"
 
     step("About screen and debug logs")
     tap("About")
@@ -232,37 +235,37 @@ def run(apk):
     screenshot("debug-logs")
     tap("BACK")
     tap("Back")
-    wait_for("CURRENT SPEED")
+    wait_for("Settings")
 
     step("Landscape layout")
     shell("settings put system user_rotation 1")
     time.sleep(3)
-    wait_for("CURRENT SPEED")
+    wait_for("Settings")
     screenshot("landscape")
     assert trip() == restored, "Rotation changed the trip"
-    scroll_to("RESET TRIP", x_fraction=0.75)
+    scroll_to("Finish trip", x_fraction=0.75)
 
-    step("Reset asks first, then clears the trip")
-    tap("RESET TRIP")
-    wait_for("Reset this trip?")
-    tap("SAVE AND RESET")
+    step("Finishing saves the trip and clears the figures")
+    tap("Finish trip")
+    wait_for("UNDO")
     shell("settings put system user_rotation 0")
     time.sleep(3)
     cleared = trip()
-    assert cleared == {"MAX SPEED": "0 MPH", "AVERAGE": "0 MPH", "TRIP DISTANCE": "0 ft"}, cleared
+    assert cleared == {"MAX": "0", "AVERAGE": "0", "DISTANCE": "0 ft"}, cleared
     kill_process()
     launch()
-    assert trip() == cleared, "Reset was not saved"
-    screenshot("after-reset")
+    assert trip() == cleared, "Finishing was not saved"
+    screenshot("after-finish")
 
     step("The saved trip is listed, survives a restart and can be deleted")
-    tap("Open map")
-    tap("Past trips")
-    wait_for("Export trip")
+    tap("Trips")
+    wait_for("Trip options")
+    wait_for("Export all trips (1)")
     screenshot("past-trips")
+    tap("More options")
     tap("Delete all trips")
     tap("DELETE ALL")
-    wait_for("No saved trips yet. Choose SAVE AND RESET to keep a trip.")
+    wait_for("No saved trips yet. Choose Finish trip to keep a trip.")
 
 
 def main():

@@ -12,7 +12,7 @@ Your trips and routes are stored only on your phone. The developer does not rece
 
 ## Recording with the screen off
 
-This is off unless you turn it on. When it is on and a trip is running, Pure Speed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you pause or reset the trip, or swipe the app away from recent apps. Android may also ask to show notifications so that you can see and pause the recording.
+This is off unless you turn it on. When it is on and a trip is running, Pure Speed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you pause the trip, or swipe the app away from recent apps. Android may also ask to show notifications so that you can see and pause the recording.
 
 ## Maps and the internet
 
@@ -20,7 +20,7 @@ The app uses the internet only to download the map. Map images and styles come f
 
 ## Export and sharing
 
-If you choose **Export trip**, the app creates a GPX file containing the route and times, and opens Android's share sheet. The file goes only where you send it. A temporary copy stays in the app's private cache until Android or you clear it.
+If you choose **Export**, the app creates a GPX file containing the route and times, and opens Android's share sheet. **Export all trips** creates one ZIP file with a GPX file for each saved trip. The file goes only where you send it. A temporary copy stays in the app's private cache until you delete a trip, or Android or you clear it.
 
 ## Diagnostic logs
 
@@ -28,7 +28,7 @@ The app keeps a limited diagnostic log in memory while it is running. Entries ca
 
 ## Data retention and deletion
 
-The current trip and the trips you save stay on your phone until you delete them. **Reset** clears the current trip, with a choice to save it first. In **Past trips** you can delete one trip or all of them. Clearing the app's data or uninstalling it also removes everything. The app is excluded from Android backup.
+The current trip and the trips you save stay on your phone until you delete them. **Finish trip** moves the current trip to past trips; **Undo** brings it back for a few seconds. In **Past trips** you can delete one trip or all of them. Clearing the app's data or uninstalling it also removes everything. The app is excluded from Android backup.
 
 ## Children
 

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,14 +22,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -50,19 +53,26 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
 // Used without a connection: the route is still drawn, on a plain dark background.
 private const val OFFLINE_STYLE =
     """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#0d1310"}}]}"""
 
-/** A MapLibre map showing [points]. A non-interactive map keeps itself centred on the whole route. */
+/** A MapLibre map showing [points]. With [follow] it stays on the newest point; [recentre] shows the whole route. */
 @Composable
-private fun RouteMap(points: List<RoutePoint>, interactive: Boolean, modifier: Modifier, recentre: Int = 0) {
+private fun RouteMap(
+    points: List<RoutePoint>, modifier: Modifier, follow: Boolean, recentre: Int, onUserMove: () -> Unit
+) {
     val context = LocalContext.current
+    val currentOnUserMove by rememberUpdatedState(onUserMove)
     val mapView = remember {
         MapLibre.getInstance(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
@@ -72,9 +82,6 @@ private fun RouteMap(points: List<RoutePoint>, interactive: Boolean, modifier: M
             .compassEnabled(false)
             .rotateGesturesEnabled(false)
             .tiltGesturesEnabled(false)
-            .scrollGesturesEnabled(interactive)
-            .zoomGesturesEnabled(interactive)
-            .doubleTapGesturesEnabled(interactive)
         MapView(context, options).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -104,6 +111,9 @@ private fun RouteMap(points: List<RoutePoint>, interactive: Boolean, modifier: M
         mapView.getMapAsync { ready ->
             map = ready
             ready.setMaxZoomPreference(17.5)
+            ready.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) currentOnUserMove()
+            }
             ready.setStyle(Style.Builder().fromUri(STYLE_URL)) { loaded -> addRouteLayers(loaded); style = loaded }
         }
         onDispose {
@@ -118,7 +128,7 @@ private fun RouteMap(points: List<RoutePoint>, interactive: Boolean, modifier: M
 
     // Read the size here so that new points redraw the line.
     val count = points.size
-    LaunchedEffect(style, count, recentre) {
+    LaunchedEffect(style, count) {
         val loaded = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         val visible = RouteFormats.thin(points.toList())
         loaded.getSourceAs<GeoJsonSource>("route")?.setGeoJson(RouteFormats.lineGeoJson(RouteFormats.segments(visible)))
@@ -126,11 +136,20 @@ private fun RouteMap(points: List<RoutePoint>, interactive: Boolean, modifier: M
         loaded.getSourceAs<GeoJsonSource>("start")?.setGeoJson(RouteFormats.pointGeoJson(visible.firstOrNull()))
         loaded.getSourceAs<GeoJsonSource>("end")?.setGeoJson(RouteFormats.pointGeoJson(visible.lastOrNull()))
     }
-    LaunchedEffect(style, if (interactive) count > 0 else count, recentre) {
+    // The whole route: when the map first has points, and when asked for.
+    LaunchedEffect(style, count > 0, recentre) {
         val ready = map ?: return@LaunchedEffect
-        if (style == null || points.isEmpty()) return@LaunchedEffect
+        if (style == null || points.isEmpty() || follow) return@LaunchedEffect
         val visible = RouteFormats.thin(points.toList())
         mapView.post { fit(ready, visible, mapView.width, mapView.height) }
+    }
+    LaunchedEffect(style, count, follow) {
+        val ready = map ?: return@LaunchedEffect
+        if (style == null || !follow) return@LaunchedEffect
+        val last = points.lastOrNull() ?: return@LaunchedEffect
+        // Keep the zoom the driver chose, unless the map is still zoomed far out.
+        val zoom = ready.cameraPosition.zoom.takeIf { it >= 12.0 } ?: 15.5
+        ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(last.latitude, last.longitude), zoom))
     }
 
     AndroidView(factory = { mapView }, modifier = modifier)
@@ -195,41 +214,48 @@ private fun Attribution(modifier: Modifier = Modifier) {
     )
 }
 
-/** The main screen's trip distance card, with a small live map once there is a route. */
+/** The route's shape without map images: cheap enough for lists and the drive screen. */
 @Composable
-internal fun TripMapCard(distance: String, route: List<RoutePoint>, height: Dp, onOpen: () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).background(Panel)) {
-        if (route.isNotEmpty()) RouteMap(route, interactive = false, modifier = Modifier.matchParentSize())
-        // Lies over the map so that a tap opens the full screen instead of moving the preview.
-        Box(Modifier.matchParentSize().clickable(onClick = onOpen).semantics { contentDescription = "Open map" })
-        Column(
-            modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                .background(Night.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Text("TRIP DISTANCE", color = Muted, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
-            Text(distance, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+internal fun RouteSketch(points: List<RoutePoint>, modifier: Modifier) {
+    Canvas(modifier) {
+        if (points.size < 2) return@Canvas
+        // A degree of longitude gets shorter away from the equator.
+        val stretch = cos(Math.toRadians(points[0].latitude)).toFloat()
+        val xs = points.map { ((it.longitude - points[0].longitude) * stretch).toFloat() }
+        val ys = points.map { (points[0].latitude - it.latitude).toFloat() }
+        val left = xs.min()
+        val top = ys.min()
+        val wide = xs.max() - left
+        val high = ys.max() - top
+        val inset = 4.dp.toPx()
+        val scale = minOf((size.width - 2 * inset) / maxOf(wide, 1e-5f), (size.height - 2 * inset) / maxOf(high, 1e-5f))
+        val dx = (size.width - wide * scale) / 2
+        val dy = (size.height - high * scale) / 2
+        val path = Path()
+        var segment: Long? = null
+        for (i in points.indices) {
+            val x = dx + (xs[i] - left) * scale
+            val y = dy + (ys[i] - top) * scale
+            if (points[i].segment != segment) path.moveTo(x, y) else path.lineTo(x, y)
+            segment = points[i].segment
         }
-        Text("OPEN MAP ›", modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
-            color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        if (route.isEmpty()) {
-            Text("Your route appears here", modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
-                color = Muted, fontSize = 12.sp)
-        } else {
-            Text("© OpenMapTiles © OpenStreetMap", modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-                color = Muted, fontSize = 9.sp)
-        }
+        drawPath(path, Green, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
-/** Full-screen map with the trip's figures, used for the current trip and for saved ones. */
+/**
+ * Full-screen map with the trip's figures. [liveSpeed] and [onToggleTracking] are set for the
+ * current trip only.
+ */
 @Composable
 internal fun TripMapScreen(
     title: String, points: List<RoutePoint>, distance: String, activeTime: String, maxSpeed: String,
-    liveSpeed: String?, onBack: () -> Unit, onPastTrips: (() -> Unit)?
+    unit: String, liveSpeed: String?, tracking: Boolean, onBack: () -> Unit, onToggleTracking: (() -> Unit)?
 ) {
     val context = LocalContext.current
     var recentre by remember { mutableStateOf(0) }
+    var following by remember(tracking) { mutableStateOf(tracking) }
+    val hasFastPart = remember(points.size) { RouteFormats.fastParts(points).isNotEmpty() }
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val wide = maxWidth > maxHeight
@@ -240,66 +266,83 @@ internal fun TripMapScreen(
                             modifier = Modifier.align(Alignment.Center).padding(32.dp),
                             color = Muted, textAlign = TextAlign.Center)
                     } else {
-                        RouteMap(points, interactive = true, modifier = Modifier.matchParentSize(), recentre = recentre)
+                        RouteMap(points, modifier = Modifier.matchParentSize(), follow = following,
+                            recentre = recentre, onUserMove = { following = false })
                         TextButton(
-                            onClick = { recentre++ },
+                            onClick = { if (tracking) following = true else recentre++ },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).background(Panel, CircleShape)
-                        ) { Text("RECENTRE", fontSize = 12.sp) }
+                        ) {
+                            Text(
+                                if (!tracking) "Show whole route" else if (following) "● Following" else "Follow",
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack, modifier = Modifier.background(Panel, CircleShape)) {
-                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
-                        }
-                        if (liveSpeed != null) {
-                            Text(liveSpeed, modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
-                                .padding(horizontal = 16.dp, vertical = 10.dp), color = Green, fontWeight = FontWeight.Bold)
-                        }
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                        .size(52.dp).background(Panel, CircleShape)) {
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                    }
+                    if (liveSpeed != null && !wide) {
+                        LiveSpeed(liveSpeed, unit, 56.sp, Modifier.align(Alignment.TopEnd).padding(12.dp)
+                            .background(Panel, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 6.dp))
                     }
                 }
             }
             val sheet: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier = modifier.background(Panel, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Text(title, color = Muted, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = modifier.background(Panel, RoundedCornerShape(24.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (liveSpeed != null && wide) LiveSpeed(liveSpeed, unit, 80.sp, Modifier.fillMaxWidth())
+                    if (liveSpeed == null) Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Figure("DISTANCE", distance)
                         Figure("TIME", activeTime)
                         Figure("MAX", maxSpeed)
                     }
-                    if (RouteFormats.fastParts(points).isNotEmpty()) {
-                        Text("● Fastest part", color = Amber, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = { shareGpx(context, title, points.toList()) },
-                        enabled = points.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
-                    ) { Text("EXPORT TRIP", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
-                    if (onPastTrips != null) {
-                        TextButton(onClick = onPastTrips, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Past trips")
+                    if (hasFastPart) Text("● Fastest part", color = Amber, fontSize = 11.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onToggleTracking != null) {
+                            Button(
+                                onClick = onToggleTracking,
+                                modifier = Modifier.weight(1f).heightIn(min = 60.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+                            ) {
+                                Text(if (tracking) "PAUSE" else if (points.isEmpty()) "START" else "RESUME",
+                                    fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
+                        OutlinedButton(
+                            onClick = { shareGpx(context, title, points.toList()) },
+                            enabled = points.isNotEmpty(),
+                            modifier = (if (onToggleTracking == null) Modifier.weight(1f) else Modifier).heightIn(min = 60.dp),
+                            shape = RoundedCornerShape(18.dp)
+                        ) { Text("Export") }
                     }
-                    Text("🔒 Saved only on this phone. Export it to use it elsewhere.", color = Muted, fontSize = 11.sp)
                     Attribution()
                 }
             }
             if (wide) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     map(Modifier.weight(1f).fillMaxHeight())
-                    sheet(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
+                    sheet(Modifier.padding(8.dp).width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
                     map(Modifier.weight(1f).fillMaxWidth())
-                    sheet(Modifier.fillMaxWidth())
+                    sheet(Modifier.padding(8.dp).fillMaxWidth())
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiveSpeed(speed: String, unit: String, size: TextUnit, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(speed, color = Color.White, fontSize = size, lineHeight = size, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(unit, color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -321,9 +364,11 @@ internal fun SavedTripScreen(store: TripStore, trip: SavedTrip, mph: Boolean, on
         distance = TripMath.formatDistance(trip.distanceMeters, mph, Locale.getDefault()),
         activeTime = formatDuration(trip.activeSeconds.toDouble()),
         maxSpeed = "${TripMath.toDisplaySpeed(trip.maxSpeedMps, mph)} ${if (mph) "MPH" else "KM/H"}",
+        unit = if (mph) "MPH" else "KM/H",
         liveSpeed = null,
+        tracking = false,
         onBack = onBack,
-        onPastTrips = null
+        onToggleTracking = null
     )
 }
 
@@ -336,52 +381,77 @@ internal fun PastTripsScreen(
     var trips by remember { mutableStateOf<List<SavedTrip>?>(null) }
     var deleting by remember { mutableStateOf<SavedTrip?>(null) }
     var deletingAll by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     fun reload() = store.listTrips { trips = it }
     LaunchedEffect(Unit) { reload() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp, vertical = 16.dp)) {
+            .padding(horizontal = 24.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
                     Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
                 }
-                Text("PAST TRIPS", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            }
-            Spacer(Modifier.height(12.dp))
-            val list = trips
-            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (list != null && list.isEmpty()) {
-                    item { Text("No saved trips yet. Choose SAVE AND RESET to keep a trip.", color = Muted) }
-                }
-                items(list.orEmpty(), key = { it.id }) { trip ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
-                            .clickable { onOpen(trip) }.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(tripDate(trip), fontSize = 15.sp)
-                            Text(
-                                TripMath.formatDistance(trip.distanceMeters, mph, Locale.getDefault()) +
-                                    " · " + formatDuration(trip.activeSeconds.toDouble()),
-                                color = Muted, fontSize = 12.sp
-                            )
-                        }
-                        IconButton(onClick = {
-                            store.loadPoints(trip.id) { shareGpx(context, tripDate(trip), it) }
-                        }) { Icon(painterResource(R.drawable.ic_share), contentDescription = "Export trip", tint = Green) }
-                        IconButton(onClick = { deleting = trip }) {
-                            Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete trip", tint = Muted)
-                        }
+                Text("PAST TRIPS", modifier = Modifier.weight(1f), fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Delete all trips", color = Amber) },
+                            onClick = { menuOpen = false; deletingAll = true }
+                        )
                     }
                 }
             }
-            TextButton(onClick = { deletingAll = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("Delete all trips", color = Amber)
+            Spacer(Modifier.height(8.dp))
+            val list = trips.orEmpty()
+            val today = LocalDate.now()
+            val groups = list.groupBy { trip ->
+                val day = Instant.ofEpochMilli(trip.savedAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+                if (day == today) "TODAY" else if (day.isAfter(today.minusDays(7))) "LAST 7 DAYS" else "EARLIER"
             }
-            Text("🔒 Saved only on this phone", modifier = Modifier.align(Alignment.CenterHorizontally),
-                color = Muted, fontSize = 11.sp)
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (trips != null && list.isEmpty()) {
+                    item { Text("No saved trips yet. Choose Finish trip to keep a trip.", color = Muted) }
+                }
+                for ((group, inGroup) in groups) {
+                    item(key = group) { Text(group, color = Muted, fontSize = 12.sp) }
+                    items(inGroup, key = { it.id }) { trip ->
+                        TripRow(
+                            store, trip, mph,
+                            onOpen = { onOpen(trip) },
+                            onExport = { store.loadPoints(trip.id) { shareGpx(context, tripDate(trip), it) } },
+                            onDelete = { deleting = trip }
+                        )
+                    }
+                }
+            }
+            val exportable = list.count { it.pointCount > 0 }
+            if (exportable > 0) {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        exporting = true
+                        store.exportAll(::tripDate) { file ->
+                            exporting = false
+                            if (file != null) share(context, file, "application/zip", "Export all trips")
+                            else Toast.makeText(context, "Could not export the trips", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !exporting,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+                ) { Text("Export all trips ($exportable)", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                Text("One ZIP with a GPX file for each trip", color = Muted, fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+            }
+            Text("🔒 Saved only on this phone", modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+                color = Muted, fontSize = 12.sp)
         }
     }
     deleting?.let { trip ->
@@ -405,6 +475,49 @@ internal fun PastTripsScreen(
 }
 
 @Composable
+private fun TripRow(
+    store: TripStore, trip: SavedTrip, mph: Boolean, onOpen: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit
+) {
+    var sketch by remember(trip.id) { mutableStateOf<List<RoutePoint>>(emptyList()) }
+    var menuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(trip.id) { store.loadPoints(trip.id) { sketch = RouteFormats.thin(it, 120) } }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
+            .clickable(onClick = onOpen).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        RouteSketch(sketch, Modifier.size(60.dp).background(Night, RoundedCornerShape(10.dp)))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(TripMath.formatDistance(trip.distanceMeters, mph, Locale.getDefault()),
+                fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "${tripDate(trip)} · ${formatDuration(trip.activeSeconds.toDouble())} · max " +
+                    TripMath.toDisplaySpeed(trip.maxSpeedMps, mph),
+                color = Muted, fontSize = 13.sp
+            )
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(R.drawable.ic_more), contentDescription = "Trip options", tint = Muted)
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Export") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) },
+                    onClick = { menuOpen = false; onExport() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
+                    onClick = { menuOpen = false; onDelete() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ConfirmDelete(title: String, text: String, action: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
@@ -412,25 +525,6 @@ private fun ConfirmDelete(title: String, text: String, action: String, onConfirm
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = Amber) } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
-    )
-}
-
-@Composable
-internal fun ResetDialog(onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Reset this trip?") },
-        text = { Text("Distance, maximum, average and route start again. Past trips are not touched.") },
-        confirmButton = {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Button(onClick = onSave, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                    Text("SAVE AND RESET", fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = onDiscard) { Text("Reset without saving") }
-                TextButton(onClick = onCancel) { Text("Cancel", color = Muted) }
-            }
-        }
     )
 }
 
@@ -450,15 +544,20 @@ private fun shareGpx(context: Context, name: String, points: List<RoutePoint>) {
     }
     runCatching {
         val folder = File(context.cacheDir, "exports").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date(points.first().timeMillis))
-        val file = File(folder, "PureSpeed-$stamp.gpx")
+        val file = File(folder, RouteFormats.gpxFileNames(listOf(points.first().timeMillis)).first())
         file.writeText(RouteFormats.gpx(name, points))
+        share(context, file, "application/gpx+xml", "Export trip")
+    }.onFailure { Toast.makeText(context, "Could not export the trip", Toast.LENGTH_SHORT).show() }
+}
+
+private fun share(context: Context, file: File, type: String, title: String) {
+    runCatching {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND)
-            .setType("application/gpx+xml")
+            .setType(type)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uri)
-        context.startActivity(Intent.createChooser(send, "Export trip"))
-    }.onFailure { Toast.makeText(context, "Could not export the trip", Toast.LENGTH_SHORT).show() }
+        context.startActivity(Intent.createChooser(send, title))
+    }.onFailure { Toast.makeText(context, "Could not open the share sheet", Toast.LENGTH_SHORT).show() }
 }

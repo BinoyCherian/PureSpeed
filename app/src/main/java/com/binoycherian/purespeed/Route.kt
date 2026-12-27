@@ -1,7 +1,12 @@
 package com.binoycherian.purespeed
 
+import java.io.OutputStream
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** One saved position. Points with the same [segment] are joined by a line; segments are not. */
 internal data class RoutePoint(
@@ -83,6 +88,28 @@ internal object RouteFormats {
     fun pointGeoJson(point: RoutePoint?): String {
         if (point == null) return """{"type":"FeatureCollection","features":[]}"""
         return """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${point.longitude},${point.latitude}]}}"""
+    }
+
+    /** GPX file names by date and time; trips in the same minute get a number. */
+    fun gpxFileNames(timesMillis: List<Long>, zone: ZoneId = ZoneId.systemDefault()): List<String> {
+        val format = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm", Locale.US).withZone(zone)
+        val used = mutableMapOf<String, Int>()
+        return timesMillis.map { time ->
+            val stem = "PureSpeed-" + format.format(Instant.ofEpochMilli(time))
+            val number = (used[stem] ?: 0) + 1
+            used[stem] = number
+            if (number == 1) "$stem.gpx" else "$stem-$number.gpx"
+        }
+    }
+
+    fun writeZip(out: OutputStream, files: Sequence<Pair<String, String>>) {
+        ZipOutputStream(out).use { zip ->
+            for ((name, text) in files) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
     }
 
     fun gpx(name: String, points: List<RoutePoint>): String = buildString {

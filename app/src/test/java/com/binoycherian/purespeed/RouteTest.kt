@@ -5,6 +5,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouteTest {
+    @Test
+    fun tripsFromTheSameMinuteGetDifferentFileNames() {
+        assertEquals(
+            listOf("PureSpeed-1970-01-01-0000.gpx", "PureSpeed-1970-01-01-0000-2.gpx", "PureSpeed-1970-01-01-0001.gpx"),
+            RouteFormats.gpxFileNames(listOf(0L, 1_000L, 60_000L), java.time.ZoneOffset.UTC)
+        )
+    }
+
+    @Test
+    fun zipHoldsEveryFile() {
+        val out = java.io.ByteArrayOutputStream()
+        RouteFormats.writeZip(out, sequenceOf("a.gpx" to "one", "b.gpx" to "two"))
+        val read = mutableListOf<Pair<String, String>>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                read += entry.name to zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        assertEquals(listOf("a.gpx" to "one", "b.gpx" to "two"), read)
+    }
+
     private fun fix(time: Long, speed: Float = 10f) = Fix(51.5 + time / 1e7, -0.12, time, speed)
 
     private fun point(segment: Long, time: Long, speed: Float = 10f) =
