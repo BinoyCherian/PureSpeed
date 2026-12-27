@@ -247,6 +247,9 @@ jobs:
             adb shell settings get global airplane_mode_on >/dev/null
             echo "Android framework services and emulated external storage are ready."
             gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process connectedDebugAndroidTest || { adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/emulator-logcat.txt || true; adb shell dumpsys activity processes > app/build/reports/androidTests/connected/debug/emulator-processes.txt || true; exit 1; }
+      - name: Show failed Android UI tests
+        if: failure()
+        run: grep -rh -B2 -A12 '<failure' app/build/outputs/androidTest-results | head -120 || true
       - name: Upload Android 17 UI test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
