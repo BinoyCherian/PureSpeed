@@ -153,9 +153,9 @@ class MainActivityUiTest {
     }
 
     /** Reopens the app as if it had been closed during a trip that last moved [minutesAgo]. */
-    private fun reopenWithOpenTrip(minutesAgo: Int) {
-        val scenario = composeRule.activityRule.scenario
-        scenario.moveToState(Lifecycle.State.CREATED)
+    private fun reopenWithOpenTrip(minutesAgo: Int): ActivityScenario<MainActivity> {
+        // Close the first screen before writing: it saves the trip as it goes away.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
         InstrumentationRegistry.getInstrumentation().targetContext
             .getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -163,9 +163,7 @@ class MainActivityUiTest {
             .putFloat("trip_max_speed", 10f)
             .putLong("trip_last_moved", System.currentTimeMillis() - minutesAgo * 60_000L)
             .commit()
-        scenario.recreate()
-        scenario.moveToState(Lifecycle.State.RESUMED)
-        composeRule.waitForIdle()
+        return ActivityScenario.launch(targetIntent)
     }
 
     private fun waitForText(text: String) {
@@ -184,24 +182,25 @@ class MainActivityUiTest {
 
     @Test
     fun openTripCanBeContinuedOrStoppedAndSaved() {
-        reopenWithOpenTrip(minutesAgo = 5)
-        composeRule.onNodeWithText("CONTINUE").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Open map").assertExists()
+        reopenWithOpenTrip(minutesAgo = 5).use {
+            composeRule.onNodeWithText("CONTINUE").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Open map").assertExists()
 
-        composeRule.onNodeWithText("Stop and save").performScrollTo().performClick()
+            composeRule.onNodeWithText("Stop and save").performScrollTo().performClick()
 
-        waitForText("TRIP SAVED")
-        composeRule.onNodeWithText("Continue this trip").assertExists()
-        closeSummaryAndDeleteTrips()
+            waitForText("TRIP SAVED")
+            composeRule.onNodeWithText("Continue this trip").assertExists()
+            closeSummaryAndDeleteTrips()
+        }
     }
 
     @Test
     fun tripLeftIdleForThirtyMinutesIsSavedAutomatically() {
-        reopenWithOpenTrip(minutesAgo = 31)
-
-        waitForText("TRIP SAVED")
-        composeRule.onNodeWithText("No movement was recorded", substring = true).assertExists()
-        closeSummaryAndDeleteTrips()
+        reopenWithOpenTrip(minutesAgo = 31).use {
+            waitForText("TRIP SAVED")
+            composeRule.onNodeWithText("No movement was recorded", substring = true).assertExists()
+            closeSummaryAndDeleteTrips()
+        }
     }
 
     @Test
