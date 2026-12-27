@@ -25,7 +25,7 @@ android {
         applicationId = "com.binoycherian.purespeed"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
+        versionCode = 3
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -67,6 +67,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("androidx.core:core:1.16.0")
+    // OpenGL build: works on older phones and emulators that lack Vulkan.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.6.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
