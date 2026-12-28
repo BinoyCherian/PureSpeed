@@ -1,18 +1,18 @@
-# Pure Speed — Privacy Policy
+# PureSpeed — Privacy Policy
 
 **Effective date: 27 December 2026**
 
-Pure Speed is a GPS speedometer and trip recorder for Android. This policy explains how the app handles information.
+PureSpeed is a GPS speedometer and trip recorder for Android. This policy explains how the app handles information.
 
 ## Information and permissions
 
-Pure Speed uses your precise location to show your speed, trip distance, maximum and average speed and GPS accuracy, and to record the route of your trip so it can be shown on a map. Location readings are obtained through the location service of Google Play services, which is covered by Google's own privacy policy.
+PureSpeed uses your precise location to show your speed, trip distance, maximum and average speed and GPS accuracy, and to record the route of your trip so it can be shown on a map. Location readings are obtained through the location service of Google Play services, which is covered by Google's own privacy policy.
 
 Your trips and routes are stored only on your phone. The developer does not receive them. The app has no account system, advertising SDK or analytics SDK, and does not sell your information.
 
 ## Recording with the screen off
 
-This is off unless you turn it on. When it is on and a trip is running, Pure Speed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you press Stop, when you swipe the app away from recent apps, or after 30 minutes without movement. Android may also ask to show notifications so that you can see and stop the recording.
+This is off unless you turn it on. When it is on and a trip is running, PureSpeed keeps reading your location while the screen is off or another app is open, and shows a notification. It stops when you press Stop, when you swipe the app away from recent apps, or after 30 minutes without movement. Android may also ask to show notifications so that you can see and stop the recording.
 
 ## Maps and the internet
 
@@ -32,7 +32,7 @@ The current trip and the trips you save stay on your phone until you delete them
 
 ## Children
 
-Pure Speed is intended for adults aged 18 and over.
+PureSpeed is intended for adults aged 18 and over.
 
 ## Changes and contact
 

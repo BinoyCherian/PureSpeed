@@ -1,4 +1,4 @@
-name: Build Pure Speed APK
+name: Build PureSpeed APK
 
 on:
   push:
