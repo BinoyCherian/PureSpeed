@@ -18,6 +18,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
             tracker.wantsTracking = false
             permissionBlocked = !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
             tracker.logEvent("ERROR: Precise location permission is required for GPS speed tracking")
-            Toast.makeText(this, "Allow precise location to use PureSpeed", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.need_precise, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -137,7 +139,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { goBack() }
                     )
                     Page.MAP -> TripMapScreen(
-                        title = "THIS TRIP",
+                        title = stringResource(R.string.this_trip),
                         points = tracker.route,
                         distance = distance,
                         activeTime = formatDuration(tracker.activeSeconds()),
@@ -185,10 +187,10 @@ class MainActivity : ComponentActivity() {
                 if (explainBackground) {
                     AlertDialog(
                         onDismissRequest = { explainBackground = false },
-                        title = { Text("Record with screen off?") },
-                        text = { Text("While a trip is running, PureSpeed will keep using your location when the screen is off or another app is open, and show a notification. It stops when you press Stop, swipe the app away, or after 30 minutes without movement. Your route stays on this phone. This uses more battery.") },
-                        confirmButton = { TextButton(onClick = { explainBackground = false; enableBackgroundRecording() }) { Text("Turn on") } },
-                        dismissButton = { TextButton(onClick = { explainBackground = false }) { Text("Cancel") } }
+                        title = { Text(stringResource(R.string.record_off_title)) },
+                        text = { Text(stringResource(R.string.record_off_body)) },
+                        confirmButton = { TextButton(onClick = { explainBackground = false; enableBackgroundRecording() }) { Text(stringResource(R.string.turn_on)) } },
+                        dismissButton = { TextButton(onClick = { explainBackground = false }) { Text(stringResource(R.string.cancel)) } }
                     )
                 }
             }
@@ -237,7 +239,7 @@ class MainActivity : ComponentActivity() {
         val header = "PureSpeed diagnostic log\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nFine permission: $fine; coarse permission: $coarse\nDevice Location enabled: $location; GPS provider enabled: $gps\nTracking: ${tracker.tracking}\n"
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("PureSpeed logs", header + "\n" + tracker.debugLogs.joinToString("\n")))
-        Toast.makeText(this, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.logs_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun convert(value: Float): Int = TripMath.toDisplaySpeed(value, tracker.mph)
@@ -293,20 +295,21 @@ private fun SpeedometerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.clickable(onClick = onOpenAbout).semantics { contentDescription = "About" }) {
+            val about = stringResource(R.string.about)
+            Column(modifier = Modifier.clickable(onClick = onOpenAbout).semantics { contentDescription = about }) {
                 Text("PURE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text("SPEED", color = Green, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Nothing to browse or change while driving.
-                if (tracking) Text("● RECORDING · $activeTime", color = Green, fontSize = 13.sp,
+                if (tracking) Text(stringResource(R.string.recording, activeTime), color = Green, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1)
                 else {
                 TextButton(onClick = onOpenTrips, modifier = Modifier.heightIn(min = 48.dp).background(Panel, RoundedCornerShape(24.dp))) {
-                    Text("Trips", color = Color.White)
+                    Text(stringResource(R.string.trips), color = Color.White)
                 }
                 IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).background(Panel, CircleShape)) {
-                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
                 }
                 }
                 Box(
@@ -330,14 +333,14 @@ private fun SpeedometerScreen(
             val signal = accuracyMeters?.let { "±$it m" }
             val weak = accuracyMeters == null || accuracyMeters > 20
             val message = when {
-                permissionBlocked -> "PERMISSION NEEDED · TAP TO OPEN SETTINGS"
-                !gpsEnabled -> "LOCATION DISABLED · TAP TO ENABLE"
-                !tracking && hasTrip -> "TRIP NOT FINISHED"
-                !tracking -> "LOCATION READY"
-                gpsReady && !weak -> "SIGNAL READY · $signal"
-                gpsReady -> "SPEED READY" + (signal?.let { " · $it" } ?: "")
-                signal != null -> "SEARCHING · SIGNAL $signal"
-                else -> "SEARCHING · TRY OPEN SKY"
+                permissionBlocked -> stringResource(R.string.status_permission)
+                !gpsEnabled -> stringResource(R.string.status_location_off)
+                !tracking && hasTrip -> stringResource(R.string.status_unfinished)
+                !tracking -> stringResource(R.string.status_ready)
+                gpsReady && !weak -> stringResource(R.string.status_signal_ready, signal.orEmpty())
+                gpsReady -> stringResource(R.string.status_speed_ready) + (signal?.let { " · $it" } ?: "")
+                signal != null -> stringResource(R.string.status_searching_signal, signal)
+                else -> stringResource(R.string.status_searching)
             }
             val needsAction = permissionBlocked || !gpsEnabled
             Row(
@@ -355,19 +358,20 @@ private fun SpeedometerScreen(
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tracking || hasTrip) {
                 Row(modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(vertical = 14.dp)) {
-                    Stat("DISTANCE", distance, Modifier.weight(1f))
-                    Stat("MAX", maxSpeed.toString(), Modifier.weight(1f))
-                    Stat("AVERAGE", averageSpeed.toString(), Modifier.weight(1f))
+                    Stat(stringResource(R.string.distance), distance, Modifier.weight(1f))
+                    Stat(stringResource(R.string.max), maxSpeed.toString(), Modifier.weight(1f))
+                    Stat(stringResource(R.string.average), averageSpeed.toString(), Modifier.weight(1f))
                 }
+                val openMap = stringResource(R.string.open_map)
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
-                        .clickable(onClick = onOpenMap).semantics { contentDescription = "Open map" }
+                        .clickable(onClick = onOpenMap).semantics { contentDescription = openMap }
                         .heightIn(min = 60.dp).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RouteSketch(remember(route.size) { RouteFormats.thin(route.toList(), 120) }, Modifier.size(90.dp, 44.dp))
-                    Text("View route ›", color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.view_route), color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (tracking) StopButton(onStop, Modifier.fillMaxWidth().heightIn(min = 88.dp))
@@ -375,12 +379,12 @@ private fun SpeedometerScreen(
                 Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                    Text(if (hasTrip) "CONTINUE" else "START",
+                    Text(stringResource(if (hasTrip) R.string.continue_button else R.string.start),
                         fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 }
                 // Only for a trip left open, for example after the app was closed mid-drive.
                 if (hasTrip) OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                    shape = RoundedCornerShape(18.dp)) { Text("Stop and save", fontSize = 16.sp) }
+                    shape = RoundedCornerShape(18.dp)) { Text(stringResource(R.string.stop_and_save), fontSize = 16.sp) }
             }
         }
     }
@@ -439,9 +443,9 @@ private fun SettingsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
-                    Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
                 }
-                Text("SETTINGS", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text(stringResource(R.string.settings_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
@@ -451,13 +455,13 @@ private fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Keep recording with screen off", fontSize = 15.sp)
-                    Text("Shows a notification and uses more battery.", color = Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.keep_recording), fontSize = 15.sp)
+                    Text(stringResource(R.string.keep_recording_detail), color = Muted, fontSize = 12.sp)
                 }
                 Switch(checked = recordInBackground, onCheckedChange = null)
             }
             Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
-                AboutLink(R.drawable.ic_info, "About and privacy", onClick = onOpenAbout)
+                AboutLink(R.drawable.ic_info, stringResource(R.string.about_privacy), onClick = onOpenAbout)
             }
         }
     }
@@ -476,7 +480,7 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
             IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
-                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
             }
             // Scrolls on small screens and in landscape; the credit sits at the bottom when everything fits.
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -504,12 +508,12 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                             fontSize = 24.sp, fontWeight = FontWeight.Light, letterSpacing = 7.sp
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("Version $version", color = Muted, fontSize = 13.sp)
+                        Text(stringResource(R.string.version, version.orEmpty()), color = Muted, fontSize = 13.sp)
                         Spacer(Modifier.height(40.dp))
-                        Text("No ads. Ever.", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.no_ads), fontSize = 20.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "PureSpeed will always be free to use, without advertisements or tracking.",
+                            stringResource(R.string.no_ads_detail),
                             modifier = Modifier.widthIn(max = 280.dp),
                             color = Muted, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center
                         )
@@ -517,19 +521,19 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel)
                         ) {
-                            AboutLink(R.drawable.ic_privacy, "Privacy policy") {
+                            AboutLink(R.drawable.ic_privacy, stringResource(R.string.privacy_policy)) {
                                 open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")
                             }
                             AboutDivider()
-                            AboutLink(R.drawable.ic_mail, "Contact", detail = "binoy.cherian.pro@gmail.com") {
+                            AboutLink(R.drawable.ic_mail, stringResource(R.string.contact), detail = "binoy.cherian.pro@gmail.com") {
                                 open(Intent.ACTION_SENDTO, "mailto:binoy.cherian.pro@gmail.com")
                             }
                             AboutDivider()
-                            AboutLink(R.drawable.ic_info, "Debug logs", onClick = onOpenLogs)
+                            AboutLink(R.drawable.ic_info, stringResource(R.string.debug_logs), onClick = onOpenLogs)
                         }
                     }
                     Text(
-                        "Made by Binoy Cherian\nfor a cleaner driving experience",
+                        stringResource(R.string.made_by),
                         modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
                         color = Muted, fontSize = 12.sp, lineHeight = 20.sp, textAlign = TextAlign.Center
                     )
@@ -568,10 +572,10 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("DEBUG LOGS", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text("${logs.size} entries · stored on this device", color = Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.debug_logs_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(pluralStringResource(R.plurals.log_entries, logs.size, logs.size), color = Muted, fontSize = 12.sp)
                 }
-                Text("BACK", modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
+                Text(stringResource(R.string.back_button), modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
                     .clickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 10.dp),
                     color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
@@ -579,16 +583,16 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
             Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                Text("COPY LOGS", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text(stringResource(R.string.copy_logs), fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Text("CLEAR LOGS", modifier = Modifier.align(Alignment.End).clickable(onClick = onClear).padding(8.dp),
+            Text(stringResource(R.string.clear_logs), modifier = Modifier.align(Alignment.End).clickable(onClick = onClear).padding(8.dp),
                 color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
             Spacer(Modifier.height(8.dp))
             Column(modifier = Modifier.fillMaxSize().background(Panel, RoundedCornerShape(14.dp))
                 .padding(12.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (logs.isEmpty()) Text("No events recorded yet. Return to the speedometer and press START.", color = Muted, fontSize = 13.sp)
+                if (logs.isEmpty()) Text(stringResource(R.string.no_events), color = Muted, fontSize = 13.sp)
                 else logs.forEach { Text(it, color = Color(0xFFD5E2D9), fontSize = 11.sp, lineHeight = 16.sp) }
             }
         }

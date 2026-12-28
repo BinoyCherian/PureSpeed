@@ -405,7 +405,7 @@ internal class Tracker private constructor(private val context: Context) {
                 speedMps = 0f
                 lastLocation = null
                 logEvent(if (!fine) "Precise location permission is required" else "Android Location setting is off")
-                Toast.makeText(context, if (!fine) "Allow precise location to use PureSpeed" else "Turn on Location to use PureSpeed", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, if (!fine) R.string.need_precise else R.string.need_location_on, Toast.LENGTH_LONG).show()
                 return
             }
             if (tracking) fusedLocationClient.removeLocationUpdates(locationCallback)
@@ -452,7 +452,7 @@ internal class Tracker private constructor(private val context: Context) {
             speedStaleHandler.removeCallbacks(speedStaleCheck)
             stopService()
             logEvent("ERROR registering fused updates: SecurityException: " + e.message)
-            Toast.makeText(context, "Location access is required to track speed", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.need_location_access, Toast.LENGTH_LONG).show()
         } catch (e: IllegalArgumentException) {
             tracking = false
             wantsTracking = false
