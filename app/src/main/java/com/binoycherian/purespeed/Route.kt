@@ -114,7 +114,7 @@ internal object RouteFormats {
 
     fun gpx(name: String, points: List<RoutePoint>): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<gpx version=\"1.1\" creator=\"Pure Speed\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        append("<gpx version=\"1.1\" creator=\"PureSpeed\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         append("<trk><name>").append(name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</name>\n")
         for (segment in segments(points)) {
             append("<trkseg>\n")

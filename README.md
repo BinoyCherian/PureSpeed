@@ -1,6 +1,6 @@
-# Pure Speed
+# PureSpeed
 
-**Pure Speed** is a lightweight GPS speedometer and trip recorder for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
+**PureSpeed** is a lightweight GPS speedometer and trip recorder for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
 
 ## Features
 
@@ -28,7 +28,7 @@ The app needs location permission while you use GPS features. For reliable readi
 ## Build the APK with GitHub Actions
 
 1. Open the repository's [Actions page](https://github.com/BinoyCherian/PureSpeed/actions).
-2. Select **Build Pure Speed APK**.
+2. Select **Build PureSpeed APK**.
 3. Choose **Run workflow**, select the `main` branch, and start the workflow.
 4. Wait for the run to complete successfully.
 5. Open the completed run and download the **PureSpeed-debug-apk** artifact.
@@ -57,7 +57,7 @@ The draft privacy policy is in [docs/privacy-policy.md](docs/privacy-policy.md).
 
 ## Google Play preparation
 
-Pure Speed targets API 37 and supports Android API 26 and later. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and upload a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
+PureSpeed targets API 37 and supports Android API 26 and later. Before publishing, complete Play Console app content, Data safety, privacy policy and store listing declarations, and upload a properly signed release bundle. Test GPS behaviour and layouts on real devices across supported Android versions; CI compilation is not a substitute for device testing.
 
 ## Automated tests
 
