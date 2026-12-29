@@ -1,6 +1,6 @@
 # PureSpeed
 
-**PureSpeed** is a lightweight GPS speedometer and trip recorder for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
+**PureSpeed** (English and French) is a lightweight GPS speedometer and trip recorder for Android. It focuses on the essentials: a clear live speed display and simple trip statistics, without ads, accounts, analytics, or unnecessary permissions.
 
 ## Features
 
