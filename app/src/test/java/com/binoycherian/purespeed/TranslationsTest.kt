@@ -23,4 +23,13 @@ class TranslationsTest {
         assertTrue(folders.size >= 14)
         folders.forEach { assertEquals(it, placeholders("values"), placeholders(it)) }
     }
+
+    @Test fun theLanguagePickerOffersExactlyTheTranslatedLanguages() {
+        val translated = File("src/main/res").list()!!.filter { it.startsWith("values-") }
+            .map { it.removePrefix("values-") } + "en"
+        assertEquals(translated.sorted(), APP_LANGUAGES.sorted())
+        val listed = Regex("android:name=\"([a-z]+)\"")
+            .findAll(File("src/main/res/xml/locales_config.xml").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(listed.sorted(), APP_LANGUAGES.sorted())
+    }
 }

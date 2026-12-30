@@ -91,4 +91,6 @@
     <string name="notif_stop">Stop</string>
     <string name="need_location_on">Zet Locatie aan om PureSpeed te gebruiken</string>
     <string name="need_location_access">Locatietoegang is nodig om snelheid te meten</string>
+    <string name="language">Taal</string>
+    <string name="system_default">Systeemstandaard</string>
 </resources>

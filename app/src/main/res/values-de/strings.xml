@@ -91,4 +91,6 @@
     <string name="notif_stop">Stopp</string>
     <string name="need_location_on">Schalte den Standort ein, um PureSpeed zu nutzen</string>
     <string name="need_location_access">Für die Tempomessung wird der Standortzugriff benötigt</string>
+    <string name="language">Sprache</string>
+    <string name="system_default">Systemstandard</string>
 </resources>

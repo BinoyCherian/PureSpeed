@@ -90,4 +90,6 @@
     <string name="notif_stop">停止</string>
     <string name="need_location_on">PureSpeedを使うには位置情報をオンにしてください</string>
     <string name="need_location_access">速度の計測には位置情報へのアクセスが必要です</string>
+    <string name="language">言語</string>
+    <string name="system_default">システムの設定</string>
 </resources>

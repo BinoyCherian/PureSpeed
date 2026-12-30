@@ -93,4 +93,6 @@
     <string name="notif_stop">Зупинити</string>
     <string name="need_location_on">Увімкніть геолокацію, щоб користуватися PureSpeed</string>
     <string name="need_location_access">Для вимірювання швидкості потрібен доступ до місцезнаходження</string>
+    <string name="language">Мова</string>
+    <string name="system_default">Мова системи</string>
 </resources>
