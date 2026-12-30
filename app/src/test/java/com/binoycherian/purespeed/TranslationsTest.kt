@@ -1,6 +1,7 @@
 package com.binoycherian.purespeed
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -17,7 +18,9 @@ class TranslationsTest {
         }
     }
 
-    @Test fun frenchHasEveryTextWithTheSameValues() {
-        assertEquals(placeholders("values"), placeholders("values-fr"))
+    @Test fun everyLanguageHasEveryTextWithTheSameValues() {
+        val folders = File("src/main/res").list()!!.filter { it.startsWith("values-") }
+        assertTrue(folders.size >= 14)
+        folders.forEach { assertEquals(it, placeholders("values"), placeholders(it)) }
     }
 }
