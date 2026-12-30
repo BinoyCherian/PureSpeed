@@ -522,7 +522,7 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel)
                         ) {
                             AboutLink(R.drawable.ic_privacy, stringResource(R.string.privacy_policy)) {
-                                open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/PureSpeed/blob/main/docs/privacy-policy.md")
+                                open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/privacy-policies/blob/main/purespeed/privacy-policy.md")
                             }
                             AboutDivider()
                             AboutLink(R.drawable.ic_mail, stringResource(R.string.contact), detail = "binoy.cherian.pro@gmail.com") {
