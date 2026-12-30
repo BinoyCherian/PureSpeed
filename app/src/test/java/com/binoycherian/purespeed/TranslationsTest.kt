@@ -1,0 +1,23 @@
+package com.binoycherian.purespeed
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+class TranslationsTest {
+    /** Every text of a language file, with the values that are filled in, such as %1$s. */
+    private fun placeholders(folder: String): Map<String, List<String>> {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/$folder/strings.xml"))
+        val nodes = document.documentElement.childNodes
+        return (0 until nodes.length).map { nodes.item(it) }.filter { it.attributes != null }.associate { node ->
+            node.attributes.getNamedItem("name").nodeValue to
+                Regex("""%\d\$[sd]""").findAll(node.textContent).map { it.value }.distinct().sorted().toList()
+        }
+    }
+
+    @Test fun frenchHasEveryTextWithTheSameValues() {
+        assertEquals(placeholders("values"), placeholders("values-fr"))
+    }
+}

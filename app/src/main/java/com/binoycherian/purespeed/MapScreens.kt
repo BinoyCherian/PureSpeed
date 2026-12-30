@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -262,7 +263,7 @@ internal fun TripMapScreen(
             val map: @Composable (Modifier) -> Unit = { modifier ->
                 Box(modifier = modifier) {
                     if (points.isEmpty()) {
-                        Text("Your route appears here once you start moving.",
+                        Text(stringResource(R.string.route_empty),
                             modifier = Modifier.align(Alignment.Center).padding(32.dp),
                             color = Muted, textAlign = TextAlign.Center)
                     } else {
@@ -273,14 +274,14 @@ internal fun TripMapScreen(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).background(Panel, CircleShape)
                         ) {
                             Text(
-                                if (!tracking) "Show whole route" else if (following) "● Following" else "Follow",
+                                stringResource(if (!tracking) R.string.whole_route else if (following) R.string.following else R.string.follow),
                                 fontSize = 13.sp, fontWeight = FontWeight.Bold
                             )
                         }
                     }
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                         .size(52.dp).background(Panel, CircleShape)) {
-                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
                     }
                     if (liveSpeed != null && !wide) {
                         LiveSpeed(liveSpeed, unit, 56.sp, Modifier.align(Alignment.TopEnd).padding(12.dp)
@@ -296,11 +297,11 @@ internal fun TripMapScreen(
                     if (liveSpeed != null && wide) LiveSpeed(liveSpeed, unit, 80.sp, Modifier.fillMaxWidth())
                     if (liveSpeed == null) Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Figure("DISTANCE", distance)
-                        Figure("TIME", activeTime)
-                        Figure("MAX", maxSpeed)
+                        Figure(stringResource(R.string.distance), distance)
+                        Figure(stringResource(R.string.time), activeTime)
+                        Figure(stringResource(R.string.max), maxSpeed)
                     }
-                    if (hasFastPart) Text("● Fastest part", color = Amber, fontSize = 11.sp)
+                    if (hasFastPart) Text(stringResource(R.string.fastest_part), color = Amber, fontSize = 11.sp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (onToggleTracking != null && tracking) {
                             StopButton(onToggleTracking, Modifier.weight(1f).heightIn(min = 72.dp))
@@ -311,7 +312,7 @@ internal fun TripMapScreen(
                                 shape = RoundedCornerShape(18.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
                             ) {
-                                Text(if (points.isEmpty()) "START" else "CONTINUE",
+                                Text(stringResource(if (points.isEmpty()) R.string.start else R.string.continue_button),
                                     fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -320,7 +321,7 @@ internal fun TripMapScreen(
                             enabled = points.isNotEmpty(),
                             modifier = (if (onToggleTracking == null) Modifier.weight(1f) else Modifier).heightIn(min = 60.dp),
                             shape = RoundedCornerShape(18.dp)
-                        ) { Text("Export") }
+                        ) { Text(stringResource(R.string.export)) }
                     }
                     Attribution()
                 }
@@ -347,7 +348,7 @@ internal fun StopButton(onStop: () -> Unit, modifier: Modifier) {
         colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Night)) {
         Box(Modifier.size(18.dp).background(Night, RoundedCornerShape(3.dp)))
         Spacer(Modifier.width(12.dp))
-        Text("STOP", fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        Text(stringResource(R.string.stop), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
     }
 }
 
@@ -367,12 +368,11 @@ internal fun TripSavedScreen(
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("✓", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("TRIP SAVED", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text(stringResource(R.string.trip_saved), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
             trip.idleSinceMillis?.let { since ->
                 Text(
-                    "No movement was recorded for 30 minutes, so your trip was stopped and saved. " +
-                        "Last movement: " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(since)) + ".",
+                    stringResource(R.string.idle_stopped, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(since))),
                     modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp),
                     color = Amber, fontSize = 14.sp
                 )
@@ -386,17 +386,17 @@ internal fun TripSavedScreen(
                 modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Figure("TIME", formatDuration(trip.activeSeconds))
-                Figure("MAX", TripMath.toDisplaySpeed(trip.maxSpeedMps, mph).toString())
-                Figure("AVERAGE", TripMath.toDisplaySpeed(trip.averageMps, mph).toString())
+                Figure(stringResource(R.string.time), formatDuration(trip.activeSeconds))
+                Figure(stringResource(R.string.max), TripMath.toDisplaySpeed(trip.maxSpeedMps, mph).toString())
+                Figure(stringResource(R.string.average), TripMath.toDisplaySpeed(trip.averageMps, mph).toString())
             }
             Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)) {
-                Text("DONE", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text(stringResource(R.string.done), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                shape = RoundedCornerShape(18.dp)) { Text("Continue this trip", fontSize = 16.sp) }
+                shape = RoundedCornerShape(18.dp)) { Text(stringResource(R.string.continue_trip), fontSize = 16.sp) }
         }
     }
 }
@@ -454,17 +454,17 @@ internal fun PastTripsScreen(
             .padding(horizontal = 24.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
-                    Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
                 }
-                Text("PAST TRIPS", modifier = Modifier.weight(1f), fontSize = 20.sp,
+                Text(stringResource(R.string.past_trips), modifier = Modifier.weight(1f), fontSize = 20.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options")
+                        Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.more_options))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Delete all trips", color = Amber) },
+                            text = { Text(stringResource(R.string.delete_all), color = Amber) },
                             onClick = { menuOpen = false; deletingAll = true }
                         )
                     }
@@ -473,13 +473,16 @@ internal fun PastTripsScreen(
             Spacer(Modifier.height(8.dp))
             val list = trips.orEmpty()
             val today = LocalDate.now()
+            val todayLabel = stringResource(R.string.today)
+            val weekLabel = stringResource(R.string.last_week)
+            val earlierLabel = stringResource(R.string.earlier)
             val groups = list.groupBy { trip ->
                 val day = Instant.ofEpochMilli(trip.savedAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-                if (day == today) "TODAY" else if (day.isAfter(today.minusDays(7))) "LAST 7 DAYS" else "EARLIER"
+                if (day == today) todayLabel else if (day.isAfter(today.minusDays(7))) weekLabel else earlierLabel
             }
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (trips != null && list.isEmpty()) {
-                    item { Text("No saved trips yet. A trip is saved when you press Stop.", color = Muted) }
+                    item { Text(stringResource(R.string.no_trips), color = Muted) }
                 }
                 for ((group, inGroup) in groups) {
                     item(key = group) { Text(group, color = Muted, fontSize = 12.sp) }
@@ -501,36 +504,36 @@ internal fun PastTripsScreen(
                         exporting = true
                         store.exportAll(::tripDate) { file ->
                             exporting = false
-                            if (file != null) share(context, file, "application/zip", "Export all trips")
-                            else Toast.makeText(context, "Could not export the trips", Toast.LENGTH_SHORT).show()
+                            if (file != null) share(context, file, "application/zip", context.getString(R.string.export_all_title))
+                            else Toast.makeText(context, R.string.export_all_failed, Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = !exporting,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
-                ) { Text("Export all trips ($exportable)", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                Text("One ZIP with a GPX file for each trip", color = Muted, fontSize = 12.sp,
+                ) { Text(stringResource(R.string.export_all, exportable), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                Text(stringResource(R.string.zip_hint), color = Muted, fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
             }
-            Text("🔒 Saved only on this phone", modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+            Text(stringResource(R.string.only_on_phone), modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
                 color = Muted, fontSize = 12.sp)
         }
     }
     deleting?.let { trip ->
         ConfirmDelete(
-            title = "Delete this trip?",
-            text = "${tripDate(trip)} will be removed from this phone. This cannot be undone.",
-            action = "DELETE",
+            title = stringResource(R.string.delete_trip_title),
+            text = stringResource(R.string.delete_trip_body, tripDate(trip)),
+            action = stringResource(R.string.delete_caps),
             onConfirm = { deleting = null; store.deleteTrip(trip.id) { reload() } },
             onCancel = { deleting = null }
         )
     }
     if (deletingAll) {
         ConfirmDelete(
-            title = "Delete all trips?",
-            text = "All saved trips and the current trip will be removed from this phone. This cannot be undone.",
-            action = "DELETE ALL",
+            title = stringResource(R.string.delete_all_title),
+            text = stringResource(R.string.delete_all_body),
+            action = stringResource(R.string.delete_all_caps),
             onConfirm = { deletingAll = false; onDeleteAll { reload() } },
             onCancel = { deletingAll = false }
         )
@@ -555,23 +558,23 @@ private fun TripRow(
             Text(TripMath.formatDistance(trip.distanceMeters, mph, Locale.getDefault()),
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "${tripDate(trip)} · ${formatDuration(trip.activeSeconds.toDouble())} · max " +
-                    TripMath.toDisplaySpeed(trip.maxSpeedMps, mph),
+                stringResource(R.string.row_detail, tripDate(trip), formatDuration(trip.activeSeconds.toDouble()),
+                    TripMath.toDisplaySpeed(trip.maxSpeedMps, mph)),
                 color = Muted, fontSize = 13.sp
             )
         }
         Box {
             IconButton(onClick = { menuOpen = true }) {
-                Icon(painterResource(R.drawable.ic_more), contentDescription = "Trip options", tint = Muted)
+                Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.trip_options), tint = Muted)
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("Export") },
+                    text = { Text(stringResource(R.string.export)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) },
                     onClick = { menuOpen = false; onExport() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Delete") },
+                    text = { Text(stringResource(R.string.delete)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
                     onClick = { menuOpen = false; onDelete() }
                 )
@@ -587,7 +590,7 @@ private fun ConfirmDelete(title: String, text: String, action: String, onConfirm
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = Amber) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
@@ -602,15 +605,15 @@ private fun tripDate(trip: SavedTrip): String =
 /** Writes a GPX file and opens Android's share sheet, so no storage permission is needed. */
 private fun shareGpx(context: Context, name: String, points: List<RoutePoint>) {
     if (points.isEmpty()) {
-        Toast.makeText(context, "This trip has no route to export", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.no_route, Toast.LENGTH_SHORT).show()
         return
     }
     runCatching {
         val folder = File(context.cacheDir, "exports").apply { mkdirs() }
         val file = File(folder, RouteFormats.gpxFileNames(listOf(points.first().timeMillis)).first())
         file.writeText(RouteFormats.gpx(name, points))
-        share(context, file, "application/gpx+xml", "Export trip")
-    }.onFailure { Toast.makeText(context, "Could not export the trip", Toast.LENGTH_SHORT).show() }
+        share(context, file, "application/gpx+xml", context.getString(R.string.export_trip))
+    }.onFailure { Toast.makeText(context, R.string.export_failed, Toast.LENGTH_SHORT).show() }
 }
 
 private fun share(context: Context, file: File, type: String, title: String) {
@@ -622,5 +625,5 @@ private fun share(context: Context, file: File, type: String, title: String) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uri)
         context.startActivity(Intent.createChooser(send, title))
-    }.onFailure { Toast.makeText(context, "Could not open the share sheet", Toast.LENGTH_SHORT).show() }
+    }.onFailure { Toast.makeText(context, R.string.share_failed, Toast.LENGTH_SHORT).show() }
 }
