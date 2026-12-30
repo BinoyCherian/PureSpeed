@@ -53,7 +53,7 @@ For a new Google Play app, use Play App Signing and register the upload certific
 
 ## Privacy policy
 
-The draft privacy policy is in [docs/privacy-policy.md](docs/privacy-policy.md). Before submitting the app, publish it at a publicly accessible HTTPS URL and enter that URL in Play Console. Review the policy and Play Console Data safety answers against the final app behaviour.
+The privacy policy is published in the [privacy-policies repository](https://github.com/BinoyCherian/privacy-policies/blob/main/purespeed/privacy-policy.md). Enter that public URL in Play Console. Review the policy and Play Console Data safety answers against the final app behaviour.
 
 ## Google Play preparation
 
