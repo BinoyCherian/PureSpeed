@@ -76,3 +76,7 @@ Android instrumentation tests run on Android 14 to 17 (API 34 to 37) emulators i
 ## Repository
 
 [github.com/BinoyCherian/PureSpeed](https://github.com/BinoyCherian/PureSpeed)
+
+## Licence
+
+Copyright (c) 2026 Binoy Cherian. All rights reserved. See [LICENSE](LICENSE).
