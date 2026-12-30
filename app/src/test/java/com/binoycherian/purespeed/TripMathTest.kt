@@ -150,6 +150,49 @@ class TripMathTest {
         assertFalse(TripMath.canSetMaxSpeed(2.1f))
     }
 
+    @Test fun speedWithinItsErrorMarginIsUncertain() {
+        assertTrue(TripMath.isUncertainSpeed(2f, 3f))
+        assertTrue(TripMath.isUncertainSpeed(1f, 1f))
+        assertFalse(TripMath.isUncertainSpeed(10f, 3f))
+        assertFalse(TripMath.isUncertainSpeed(1.4f, null))
+        assertFalse(TripMath.isUncertainSpeed(0f, 1f))
+    }
+
+    @Test fun onlyAConfidentZeroMeansStandingStill() {
+        assertTrue(TripMath.isConfidentStandstill(0f, 0.5f))
+        assertFalse(TripMath.isConfidentStandstill(0f, 3f))
+        assertFalse(TripMath.isConfidentStandstill(0f, null))
+        assertFalse(TripMath.isConfidentStandstill(1.4f, 0.5f))
+    }
+
+    @Test fun positionsAreNotTrustedUntilTheSignalSettles() {
+        val settle = SignalSettle()
+        assertFalse(settle.addUsableFix(1.0))
+        assertFalse(settle.addUsableFix(2.0))
+        assertFalse(settle.addUsableFix(3.0))
+        assertTrue(settle.addUsableFix(4.0))
+    }
+
+    @Test fun weakFixRestartsTheWaitOnlyBeforeSettling() {
+        val settle = SignalSettle()
+        settle.addUsableFix(1.0)
+        settle.addWeakFix()
+        assertFalse(settle.addUsableFix(4.0))
+        assertTrue(settle.addUsableFix(7.0))
+        settle.addWeakFix()
+        assertTrue(settle.addUsableFix(9.0))
+    }
+
+    @Test fun losingTheSignalOrRestartingNeedsSettlingAgain() {
+        val settle = SignalSettle()
+        settle.addUsableFix(1.0)
+        assertTrue(settle.addUsableFix(4.0))
+        assertFalse(settle.addUsableFix(30.0))
+        assertTrue(settle.addUsableFix(33.0))
+        settle.reset()
+        assertFalse(settle.addUsableFix(34.0))
+    }
+
     @Test fun letsScreenSleepOnlyWhenIdleOnBattery() {
         assertTrue(TripMath.shouldKeepScreenOn(299.0, charging = false))
         assertFalse(TripMath.shouldKeepScreenOn(300.0, charging = false))

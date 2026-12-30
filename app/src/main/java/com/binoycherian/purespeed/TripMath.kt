@@ -115,6 +115,19 @@ internal object TripMath {
     fun suppressStandstillNoise(metersPerSecond: Float): Float =
         if (metersPerSecond < MOVING_SPEED_MPS) 0f else metersPerSecond
 
+    /** A speed no larger than its own error margin cannot tell movement apart from standing still. */
+    fun isUncertainSpeed(metersPerSecond: Float, speedAccuracyMetersPerSecond: Float?): Boolean =
+        speedAccuracyMetersPerSecond != null && metersPerSecond >= MOVING_SPEED_MPS &&
+            metersPerSecond <= speedAccuracyMetersPerSecond
+
+    /**
+     * True when the provider is confident the phone is still, so a change of position is drift.
+     * Without an accuracy figure the positions are left to decide.
+     */
+    fun isConfidentStandstill(metersPerSecond: Float, speedAccuracyMetersPerSecond: Float?): Boolean =
+        speedAccuracyMetersPerSecond != null && speedAccuracyMetersPerSecond in 0f..1.5f &&
+            metersPerSecond < MOVING_SPEED_MPS
+
     /**
      * The maximum is permanent for a trip, so only a reading the provider vouches for may set
      * it on its own. Everything else has to be confirmed by [MaxSpeedConfirmation].
@@ -154,6 +167,41 @@ internal object TripMath {
     /** [lastMovedMillis] is zero when nothing is known yet, which is never idle. */
     fun isIdle(lastMovedMillis: Long, nowMillis: Long): Boolean =
         lastMovedMillis > 0L && nowMillis - lastMovedMillis >= IDLE_STOP_MILLIS
+}
+
+/**
+ * Positions wander while GPS is still locking on. They are only trusted for distance once usable
+ * fixes have arrived for [SETTLE_SECONDS], and again after the signal has been lost for a while.
+ */
+internal class SignalSettle {
+    private var since: Double? = null
+    private var last = 0.0
+    private var settled = false
+
+    /** Call for every usable position. Returns true once positions can be trusted. */
+    fun addUsableFix(atSeconds: Double): Boolean {
+        if (since == null || atSeconds - last !in 0.0..TripMath.MAX_SEGMENT_SECONDS) {
+            since = atSeconds
+            settled = false
+        }
+        last = atSeconds
+        if (atSeconds - (since ?: atSeconds) >= SETTLE_SECONDS) settled = true
+        return settled
+    }
+
+    /** A weak fix while still locking on restarts the wait; once settled it changes nothing. */
+    fun addWeakFix() {
+        if (!settled) since = null
+    }
+
+    fun reset() {
+        since = null
+        settled = false
+    }
+
+    private companion object {
+        const val SETTLE_SECONDS = 3.0
+    }
 }
 
 /**

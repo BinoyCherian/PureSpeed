@@ -93,6 +93,7 @@ internal class Tracker private constructor(private val context: Context) {
     private var lastMovedAtMillis = 0L
     private var lastSaveNanos = 0L
     private val maxConfirmation = MaxSpeedConfirmation()
+    private val signalSettle = SignalSettle()
     private var lastLocation: Location? = null
     private var totalActiveSeconds = 0.0
     private var activeSessionStartedNanos: Long? = null
@@ -415,6 +416,7 @@ internal class Tracker private constructor(private val context: Context) {
             speedKnown = false
             lastPositionFixNanos = null
             maxConfirmation.reset()
+            signalSettle.reset()
             lastMovementNanos = SystemClock.elapsedRealtimeNanos()
             updateKeepAwake(lastMovementNanos)
             activeSessionStartedNanos = null
@@ -498,7 +500,7 @@ internal class Tracker private constructor(private val context: Context) {
         val candidateSpeed = if (location.hasSpeed()) TripMath.validSpeedMetersPerSecond(location.speed) else null
         val previousSpeedAge = lastSpeedFixNanos?.let { (now - it) / 1_000_000_000.0 }
         val providerSpeed = candidateSpeed?.takeIf {
-            TripMath.isFreshSpeedFix(age) && TripMath.isReliableSpeed(
+            TripMath.isFreshSpeedFix(age) && !TripMath.isUncertainSpeed(it, speedAccuracy) && TripMath.isReliableSpeed(
                 it, speedAccuracy, speedMps.takeIf { lastSpeedFixNanos != null }, previousSpeedAge
             )
         }
@@ -536,8 +538,14 @@ internal class Tracker private constructor(private val context: Context) {
                 activeSessionStartedNanos = now
                 logEvent("Trip timer started on first accurate position fix")
             }
+            val settled = signalSettle.addUsableFix(location.elapsedRealtimeNanos / 1_000_000_000.0)
+            val standingStill = providerSpeed != null && TripMath.isConfidentStandstill(providerSpeed, speedAccuracy)
             val previous = lastLocation
-            if (previous == null) {
+            if (!settled || standingStill) {
+                // Keep the anchor on the latest position so drift never adds up into distance.
+                lastLocation = location
+                maxConfirmation.reset()
+            } else if (previous == null) {
                 lastLocation = location
             } else {
                 val seconds = (location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000.0
@@ -572,6 +580,7 @@ internal class Tracker private constructor(private val context: Context) {
         } else {
             // Weak/stale positions are never used for distance or as a future distance anchor.
             accuracyMeters = horizontalAccuracy
+            signalSettle.addWeakFix()
             lastLocation = null
             maxConfirmation.reset()
             if (providerSpeed == null && lastSpeedFixNanos == null) freshGpsFix = false
