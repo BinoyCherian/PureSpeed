@@ -91,4 +91,6 @@
     <string name="notif_stop">Arrêter</string>
     <string name="need_location_on">Activez la localisation pour utiliser PureSpeed</string>
     <string name="need_location_access">L’accès à la position est nécessaire pour mesurer la vitesse</string>
+    <string name="language">Langue</string>
+    <string name="system_default">Langue du système</string>
 </resources>

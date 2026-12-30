@@ -1,5 +1,7 @@
 package com.binoycherian.purespeed
 
+import android.content.res.Configuration
+import android.content.Context
 import android.Manifest
 import android.content.ClipData
 import android.content.Intent
@@ -14,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
@@ -85,10 +88,25 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { tracker.chooseBackgroundRecording(true) }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Before Android 13, a rotation puts dates and numbers back to the phone's language.
+        AppLanguage.wrap(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tracker = Tracker.get(this)
         tracker.restore()
+        savedInstanceState?.getString(STATE_PAGE)?.let { saved ->
+            // Only pages that need nothing else to be shown again.
+            page = Page.entries.firstOrNull { it.name == saved && it != Page.SAVED_TRIP } ?: Page.SPEEDOMETER
+            aboutFromSettings = savedInstanceState.getBoolean(STATE_ABOUT_FROM_SETTINGS)
+        }
         // Android may end the app in the background; onResume then continues the trip.
         if (!tracker.tracking) tracker.wantsTracking = savedInstanceState?.getBoolean(STATE_WANTS_TRACKING) ?: false
         tracker.logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
@@ -221,6 +239,8 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_WANTS_TRACKING, tracker.wantsTracking)
+        outState.putString(STATE_PAGE, page.name)
+        outState.putBoolean(STATE_ABOUT_FROM_SETTINGS, aboutFromSettings)
     }
 
     private fun openSettings() {
@@ -278,6 +298,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PREFS_NAME = Tracker.PREFS_NAME
         private const val STATE_WANTS_TRACKING = "wants_tracking"
+        private const val STATE_PAGE = "page"
+        private const val STATE_ABOUT_FROM_SETTINGS = "about_from_settings"
     }
 }
 
@@ -471,6 +493,16 @@ private fun SettingsScreen(
 private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+    var choosingLanguage by rememberSaveable { mutableStateOf(false) }
+    val language = AppLanguage.current(context)
+    if (choosingLanguage) LanguageDialog(
+        current = language,
+        onChoose = { tag ->
+            choosingLanguage = false
+            context.findActivity()?.let { AppLanguage.choose(it, tag) }
+        },
+        onDismiss = { choosingLanguage = false }
+    )
     fun open(action: String, uri: String) {
         runCatching { context.startActivity(Intent(action, Uri.parse(uri))) }
     }
@@ -521,6 +553,10 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel)
                         ) {
+                            AboutLink(R.drawable.ic_language, stringResource(R.string.language),
+                                detail = language?.let { languageName(it) } ?: stringResource(R.string.system_default),
+                                external = false) { choosingLanguage = true }
+                            AboutDivider()
                             AboutLink(R.drawable.ic_privacy, stringResource(R.string.privacy_policy)) {
                                 open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/privacy-policies/blob/main/purespeed/privacy-policy.md")
                             }
@@ -544,7 +580,7 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
 }
 
 @Composable
-private fun AboutLink(icon: Int, title: String, detail: String? = null, onClick: () -> Unit) {
+private fun AboutLink(icon: Int, title: String, detail: String? = null, external: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
             .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
@@ -556,7 +592,7 @@ private fun AboutLink(icon: Int, title: String, detail: String? = null, onClick:
             Text(title, fontSize = 15.sp)
             if (detail != null) Text(detail, color = Muted, fontSize = 12.sp)
         }
-        Icon(painterResource(R.drawable.ic_open), contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
+        if (external) Icon(painterResource(R.drawable.ic_open), contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
     }
 }
 

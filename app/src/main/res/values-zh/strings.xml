@@ -90,4 +90,6 @@
     <string name="notif_stop">停止</string>
     <string name="need_location_on">请开启定位以使用 PureSpeed</string>
     <string name="need_location_access">测量速度需要位置权限</string>
+    <string name="language">语言</string>
+    <string name="system_default">跟随系统</string>
 </resources>

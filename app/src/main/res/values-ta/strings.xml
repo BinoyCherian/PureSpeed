@@ -91,4 +91,6 @@
     <string name="notif_stop">நிறுத்து</string>
     <string name="need_location_on">PureSpeed பயன்படுத்த இருப்பிடத்தை இயக்கவும்</string>
     <string name="need_location_access">வேகத்தை அளக்க இருப்பிட அனுமதி தேவை</string>
+    <string name="language">மொழி</string>
+    <string name="system_default">சிஸ்டம் மொழி</string>
 </resources>

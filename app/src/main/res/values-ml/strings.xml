@@ -91,4 +91,6 @@
     <string name="notif_stop">നിർത്തുക</string>
     <string name="need_location_on">PureSpeed ഉപയോഗിക്കാൻ ലൊക്കേഷൻ ഓണാക്കുക</string>
     <string name="need_location_access">വേഗത അളക്കാൻ ലൊക്കേഷൻ അനുമതി ആവശ്യമാണ്</string>
+    <string name="language">ഭാഷ</string>
+    <string name="system_default">സിസ്റ്റം ഭാഷ</string>
 </resources>

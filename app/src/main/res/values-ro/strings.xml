@@ -92,4 +92,6 @@
     <string name="notif_stop">Oprește</string>
     <string name="need_location_on">Activați locația pentru a folosi PureSpeed</string>
     <string name="need_location_access">Accesul la locație este necesar pentru a măsura viteza</string>
+    <string name="language">Limbă</string>
+    <string name="system_default">Limba sistemului</string>
 </resources>
