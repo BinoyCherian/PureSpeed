@@ -93,4 +93,9 @@
     <string name="need_location_access">Für die Tempomessung wird der Standortzugriff benötigt</string>
     <string name="language">Sprache</string>
     <string name="system_default">Systemstandard</string>
+    <string name="terms_of_use">Nutzungsbedingungen</string>
+    <string name="terms_gate_title">Nutzung und Datenschutz</string>
+    <string name="terms_gate_body">Mit „Ich stimme zu“ akzeptierst du die Nutzungsbedingungen und nimmst die Datenschutzerklärung zur Kenntnis.</string>
+    <string name="terms_accept">Ich stimme zu</string>
+    <string name="terms_gate_point">GPS-Werte sind Schätzungen. Richte dich nach deinem Tacho und den Tempolimits.</string>
 </resources>

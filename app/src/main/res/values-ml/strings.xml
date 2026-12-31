@@ -93,4 +93,9 @@
     <string name="need_location_access">വേഗത അളക്കാൻ ലൊക്കേഷൻ അനുമതി ആവശ്യമാണ്</string>
     <string name="language">ഭാഷ</string>
     <string name="system_default">സിസ്റ്റം ഭാഷ</string>
+    <string name="terms_of_use">ഉപയോഗ നിബന്ധനകൾ</string>
+    <string name="terms_gate_title">നിബന്ധനകളും സ്വകാര്യതയും</string>
+    <string name="terms_gate_body">“ഞാൻ അംഗീകരിക്കുന്നു” ടാപ്പ് ചെയ്യുമ്പോൾ നിങ്ങൾ ഉപയോഗ നിബന്ധനകൾ അംഗീകരിക്കുകയും സ്വകാര്യതാ നയം മനസ്സിലാക്കുകയും ചെയ്യുന്നു.</string>
+    <string name="terms_accept">ഞാൻ അംഗീകരിക്കുന്നു</string>
+    <string name="terms_gate_point">GPS റീഡിംഗുകൾ ഏകദേശമാണ്. വാഹനത്തിന്റെ സ്പീഡോമീറ്ററും വേഗപരിധിയും പാലിക്കുക.</string>
 </resources>

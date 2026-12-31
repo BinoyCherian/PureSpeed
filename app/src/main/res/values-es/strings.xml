@@ -94,4 +94,9 @@
     <string name="need_location_access">Se necesita acceso a la ubicación para medir la velocidad</string>
     <string name="language">Idioma</string>
     <string name="system_default">Idioma del sistema</string>
+    <string name="terms_of_use">Condiciones de uso</string>
+    <string name="terms_gate_title">Condiciones y privacidad</string>
+    <string name="terms_gate_body">Al pulsar «Acepto», aceptas las condiciones de uso y confirmas que conoces la política de privacidad.</string>
+    <string name="terms_accept">Acepto</string>
+    <string name="terms_gate_point">Las lecturas GPS son estimaciones. Guíate por tu velocímetro y respeta los límites.</string>
 </resources>

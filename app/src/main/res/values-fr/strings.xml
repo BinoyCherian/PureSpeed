@@ -93,4 +93,9 @@
     <string name="need_location_access">L’accès à la position est nécessaire pour mesurer la vitesse</string>
     <string name="language">Langue</string>
     <string name="system_default">Langue du système</string>
+    <string name="terms_of_use">Conditions d’utilisation</string>
+    <string name="terms_gate_title">Conditions et confidentialité</string>
+    <string name="terms_gate_body">En touchant « J’accepte », vous acceptez les conditions d’utilisation et prenez connaissance de la politique de confidentialité.</string>
+    <string name="terms_accept">J’accepte</string>
+    <string name="terms_gate_point">Les mesures GPS sont des estimations. Fiez-vous à votre compteur et respectez les limitations.</string>
 </resources>

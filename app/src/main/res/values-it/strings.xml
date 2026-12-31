@@ -94,4 +94,9 @@
     <string name="need_location_access">Serve l’accesso alla posizione per misurare la velocità</string>
     <string name="language">Lingua</string>
     <string name="system_default">Lingua di sistema</string>
+    <string name="terms_of_use">Condizioni d’uso</string>
+    <string name="terms_gate_title">Condizioni e privacy</string>
+    <string name="terms_gate_body">Toccando «Accetto», accetti le condizioni d’uso e prendi visione dell’informativa sulla privacy.</string>
+    <string name="terms_accept">Accetto</string>
+    <string name="terms_gate_point">Le letture GPS sono stime. Fai riferimento al tachimetro e rispetta i limiti.</string>
 </resources>

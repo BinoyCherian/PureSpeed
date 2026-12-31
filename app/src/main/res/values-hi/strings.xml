@@ -93,4 +93,9 @@
     <string name="need_location_access">गति मापने के लिए लोकेशन की अनुमति ज़रूरी है</string>
     <string name="language">भाषा</string>
     <string name="system_default">सिस्टम की भाषा</string>
+    <string name="terms_of_use">उपयोग की शर्तें</string>
+    <string name="terms_gate_title">शर्तें और गोपनीयता</string>
+    <string name="terms_gate_body">“मैं स्वीकार करता/करती हूँ” पर टैप करके आप उपयोग की शर्तें स्वीकार करते हैं और गोपनीयता नीति को नोट करते हैं।</string>
+    <string name="terms_accept">मैं स्वीकार करता/करती हूँ</string>
+    <string name="terms_gate_point">GPS रीडिंग अनुमान हैं। अपने वाहन के स्पीडोमीटर और गति सीमा का पालन करें।</string>
 </resources>
