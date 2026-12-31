@@ -92,4 +92,9 @@
     <string name="need_location_access">测量速度需要位置权限</string>
     <string name="language">语言</string>
     <string name="system_default">跟随系统</string>
+    <string name="terms_of_use">使用条款</string>
+    <string name="terms_gate_title">使用条款与隐私</string>
+    <string name="terms_gate_body">点按“我接受”，即表示您同意使用条款，并已知悉隐私政策。</string>
+    <string name="terms_accept">我接受</string>
+    <string name="terms_gate_point">GPS 读数仅为估计值。请以车辆速度表为准并遵守限速。</string>
 </resources>

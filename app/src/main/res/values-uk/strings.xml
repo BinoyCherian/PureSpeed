@@ -95,4 +95,9 @@
     <string name="need_location_access">Для вимірювання швидкості потрібен доступ до місцезнаходження</string>
     <string name="language">Мова</string>
     <string name="system_default">Мова системи</string>
+    <string name="terms_of_use">Умови користування</string>
+    <string name="terms_gate_title">Умови та конфіденційність</string>
+    <string name="terms_gate_body">Натискаючи «Приймаю», ви погоджуєтеся з умовами користування та ознайомлені з політикою конфіденційності.</string>
+    <string name="terms_accept">Приймаю</string>
+    <string name="terms_gate_point">Показники GPS приблизні. Орієнтуйтеся на спідометр і дотримуйтеся обмежень швидкості.</string>
 </resources>

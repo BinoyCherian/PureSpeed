@@ -92,4 +92,9 @@
     <string name="need_location_access">速度の計測には位置情報へのアクセスが必要です</string>
     <string name="language">言語</string>
     <string name="system_default">システムの設定</string>
+    <string name="terms_of_use">利用規約</string>
+    <string name="terms_gate_title">利用規約とプライバシー</string>
+    <string name="terms_gate_body">「同意する」をタップすると、利用規約に同意し、プライバシーポリシーを確認したことになります。</string>
+    <string name="terms_accept">同意する</string>
+    <string name="terms_gate_point">GPS の値は推定です。車両の速度計と制限速度に従ってください。</string>
 </resources>

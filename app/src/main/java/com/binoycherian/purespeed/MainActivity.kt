@@ -116,100 +116,102 @@ class MainActivity : ComponentActivity() {
                 background = Night, surface = Panel, primary = Green,
                 onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
             )) {
-                // Keeps a car-mounted speedometer visible while moving or charging.
-                val view = LocalView.current
-                DisposableEffect(view, tracker.tracking, tracker.keepAwake) {
-                    view.keepScreenOn = tracker.tracking && tracker.keepAwake
-                    onDispose { view.keepScreenOn = false }
-                }
-                val stopped = tracker.finished
-                BackHandler(enabled = stopped != null || page != Page.SPEEDOMETER) {
-                    if (stopped != null) closeSummary() else goBack()
-                }
-                val distance = TripMath.formatDistance(tracker.distanceMeters, tracker.mph, Locale.getDefault())
-                val unit = if (tracker.mph) "MPH" else "KM/H"
-                // A stopped trip's summary covers whichever page was open.
-                if (stopped != null) TripSavedScreen(
-                    store = tracker.store,
-                    trip = stopped,
-                    mph = tracker.mph,
-                    onDone = { closeSummary() },
-                    onContinue = {
-                        tracker.continueTrip()
-                        page = Page.SPEEDOMETER
-                        requestTracking()
+                TermsGate {
+                    // Keeps a car-mounted speedometer visible while moving or charging.
+                    val view = LocalView.current
+                    DisposableEffect(view, tracker.tracking, tracker.keepAwake) {
+                        view.keepScreenOn = tracker.tracking && tracker.keepAwake
+                        onDispose { view.keepScreenOn = false }
                     }
-                ) else when (page) {
-                    Page.LOGS -> DebugLogScreen(
-                        logs = tracker.debugLogs,
-                        onBack = { goBack() },
-                        onCopy = { copyDebugLogs() },
-                        onClear = { tracker.debugLogs.clear(); tracker.logEvent("Log cleared by user") }
-                    )
-                    Page.ABOUT -> AboutScreen(onBack = { goBack() }, onOpenLogs = { page = Page.LOGS })
-                    Page.SETTINGS -> SettingsScreen(
-                        recordInBackground = tracker.recordInBackground,
-                        onToggleBackground = {
-                            if (tracker.recordInBackground) tracker.chooseBackgroundRecording(false)
-                            else explainBackground = true
-                        },
-                        onOpenAbout = { aboutFromSettings = true; page = Page.ABOUT },
-                        onBack = { goBack() }
-                    )
-                    Page.MAP -> TripMapScreen(
-                        title = stringResource(R.string.this_trip),
-                        points = tracker.route,
-                        distance = distance,
-                        activeTime = formatDuration(tracker.activeSeconds()),
-                        maxSpeed = "${convert(tracker.maxSpeedMps)} $unit",
-                        unit = unit,
-                        liveSpeed = if (tracker.tracking && !tracker.speedKnown) "--" else convert(tracker.speedMps).toString(),
-                        tracking = tracker.tracking,
-                        onBack = { goBack() },
-                        onToggleTracking = { if (tracker.tracking) tracker.finishTrip() else requestTracking() }
-                    )
-                    Page.TRIPS -> PastTripsScreen(
+                    val stopped = tracker.finished
+                    BackHandler(enabled = stopped != null || page != Page.SPEEDOMETER) {
+                        if (stopped != null) closeSummary() else goBack()
+                    }
+                    val distance = TripMath.formatDistance(tracker.distanceMeters, tracker.mph, Locale.getDefault())
+                    val unit = if (tracker.mph) "MPH" else "KM/H"
+                    // A stopped trip's summary covers whichever page was open.
+                    if (stopped != null) TripSavedScreen(
                         store = tracker.store,
+                        trip = stopped,
                         mph = tracker.mph,
-                        onBack = { goBack() },
-                        onOpen = { openedTrip = it; page = Page.SAVED_TRIP },
-                        onDeleteAll = { done -> tracker.deleteEverything(done) }
-                    )
-                    Page.SAVED_TRIP -> openedTrip?.let { trip ->
-                        SavedTripScreen(tracker.store, trip, tracker.mph, onBack = { goBack() })
+                        onDone = { closeSummary() },
+                        onContinue = {
+                            tracker.continueTrip()
+                            page = Page.SPEEDOMETER
+                            requestTracking()
+                        }
+                    ) else when (page) {
+                        Page.LOGS -> DebugLogScreen(
+                            logs = tracker.debugLogs,
+                            onBack = { goBack() },
+                            onCopy = { copyDebugLogs() },
+                            onClear = { tracker.debugLogs.clear(); tracker.logEvent("Log cleared by user") }
+                        )
+                        Page.ABOUT -> AboutScreen(onBack = { goBack() }, onOpenLogs = { page = Page.LOGS })
+                        Page.SETTINGS -> SettingsScreen(
+                            recordInBackground = tracker.recordInBackground,
+                            onToggleBackground = {
+                                if (tracker.recordInBackground) tracker.chooseBackgroundRecording(false)
+                                else explainBackground = true
+                            },
+                            onOpenAbout = { aboutFromSettings = true; page = Page.ABOUT },
+                            onBack = { goBack() }
+                        )
+                        Page.MAP -> TripMapScreen(
+                            title = stringResource(R.string.this_trip),
+                            points = tracker.route,
+                            distance = distance,
+                            activeTime = formatDuration(tracker.activeSeconds()),
+                            maxSpeed = "${convert(tracker.maxSpeedMps)} $unit",
+                            unit = unit,
+                            liveSpeed = if (tracker.tracking && !tracker.speedKnown) "--" else convert(tracker.speedMps).toString(),
+                            tracking = tracker.tracking,
+                            onBack = { goBack() },
+                            onToggleTracking = { if (tracker.tracking) tracker.finishTrip() else requestTracking() }
+                        )
+                        Page.TRIPS -> PastTripsScreen(
+                            store = tracker.store,
+                            mph = tracker.mph,
+                            onBack = { goBack() },
+                            onOpen = { openedTrip = it; page = Page.SAVED_TRIP },
+                            onDeleteAll = { done -> tracker.deleteEverything(done) }
+                        )
+                        Page.SAVED_TRIP -> openedTrip?.let { trip ->
+                            SavedTripScreen(tracker.store, trip, tracker.mph, onBack = { goBack() })
+                        }
+                        Page.SPEEDOMETER -> SpeedometerScreen(
+                            speed = if (tracker.tracking && !tracker.speedKnown) "--" else convert(tracker.speedMps).toString(),
+                            maxSpeed = convert(tracker.maxSpeedMps),
+                            averageSpeed = convert(tracker.averageMps),
+                            distance = distance,
+                            route = tracker.route,
+                            accuracyMeters = tracker.accuracyMeters?.roundToInt(),
+                            unit = unit,
+                            tracking = tracker.tracking,
+                            hasTrip = tracker.hasTrip,
+                            activeTime = formatDuration(tracker.activeSeconds()),
+                            gpsReady = tracker.freshGpsFix,
+                            gpsEnabled = tracker.locationEnabled,
+                            permissionBlocked = permissionBlocked,
+                            onToggleUnit = { tracker.toggleUnit() },
+                            onStart = { requestTracking() },
+                            onStop = { tracker.finishTrip() },
+                            onOpenMap = { page = Page.MAP },
+                            onOpenTrips = { page = Page.TRIPS },
+                            onOpenSettings = { page = Page.SETTINGS },
+                            onOpenAbout = { aboutFromSettings = false; page = Page.ABOUT },
+                            onFixLocation = { openSettings() }
+                        )
                     }
-                    Page.SPEEDOMETER -> SpeedometerScreen(
-                        speed = if (tracker.tracking && !tracker.speedKnown) "--" else convert(tracker.speedMps).toString(),
-                        maxSpeed = convert(tracker.maxSpeedMps),
-                        averageSpeed = convert(tracker.averageMps),
-                        distance = distance,
-                        route = tracker.route,
-                        accuracyMeters = tracker.accuracyMeters?.roundToInt(),
-                        unit = unit,
-                        tracking = tracker.tracking,
-                        hasTrip = tracker.hasTrip,
-                        activeTime = formatDuration(tracker.activeSeconds()),
-                        gpsReady = tracker.freshGpsFix,
-                        gpsEnabled = tracker.locationEnabled,
-                        permissionBlocked = permissionBlocked,
-                        onToggleUnit = { tracker.toggleUnit() },
-                        onStart = { requestTracking() },
-                        onStop = { tracker.finishTrip() },
-                        onOpenMap = { page = Page.MAP },
-                        onOpenTrips = { page = Page.TRIPS },
-                        onOpenSettings = { page = Page.SETTINGS },
-                        onOpenAbout = { aboutFromSettings = false; page = Page.ABOUT },
-                        onFixLocation = { openSettings() }
-                    )
-                }
-                if (explainBackground) {
-                    AlertDialog(
-                        onDismissRequest = { explainBackground = false },
-                        title = { Text(stringResource(R.string.record_off_title)) },
-                        text = { Text(stringResource(R.string.record_off_body)) },
-                        confirmButton = { TextButton(onClick = { explainBackground = false; enableBackgroundRecording() }) { Text(stringResource(R.string.turn_on)) } },
-                        dismissButton = { TextButton(onClick = { explainBackground = false }) { Text(stringResource(R.string.cancel)) } }
-                    )
+                    if (explainBackground) {
+                        AlertDialog(
+                            onDismissRequest = { explainBackground = false },
+                            title = { Text(stringResource(R.string.record_off_title)) },
+                            text = { Text(stringResource(R.string.record_off_body)) },
+                            confirmButton = { TextButton(onClick = { explainBackground = false; enableBackgroundRecording() }) { Text(stringResource(R.string.turn_on)) } },
+                            dismissButton = { TextButton(onClick = { explainBackground = false }) { Text(stringResource(R.string.cancel)) } }
+                        )
+                    }
                 }
             }
         }
@@ -503,6 +505,11 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
         },
         onDismiss = { choosingLanguage = false }
     )
+    var readingTerms by rememberSaveable { mutableStateOf(false) }
+    if (readingTerms) {
+        TermsScreen(onBack = { readingTerms = false })
+        return
+    }
     fun open(action: String, uri: String) {
         runCatching { context.startActivity(Intent(action, Uri.parse(uri))) }
     }
@@ -556,6 +563,8 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                             AboutLink(R.drawable.ic_language, stringResource(R.string.language),
                                 detail = language?.let { languageName(it) } ?: stringResource(R.string.system_default),
                                 external = false) { choosingLanguage = true }
+                            AboutDivider()
+                            AboutLink(R.drawable.ic_info, stringResource(R.string.terms_of_use), external = false) { readingTerms = true }
                             AboutDivider()
                             AboutLink(R.drawable.ic_privacy, stringResource(R.string.privacy_policy)) {
                                 open(Intent.ACTION_VIEW, "https://github.com/BinoyCherian/privacy-policies/blob/main/purespeed/privacy-policy.md")

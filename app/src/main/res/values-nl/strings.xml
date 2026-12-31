@@ -93,4 +93,9 @@
     <string name="need_location_access">Locatietoegang is nodig om snelheid te meten</string>
     <string name="language">Taal</string>
     <string name="system_default">Systeemstandaard</string>
+    <string name="terms_of_use">Gebruiksvoorwaarden</string>
+    <string name="terms_gate_title">Voorwaarden en privacy</string>
+    <string name="terms_gate_body">Door op ‘Ik ga akkoord’ te tikken, accepteer je de gebruiksvoorwaarden en neem je kennis van het privacybeleid.</string>
+    <string name="terms_accept">Ik ga akkoord</string>
+    <string name="terms_gate_point">GPS-waarden zijn schattingen. Houd je snelheidsmeter en de snelheidslimieten aan.</string>
 </resources>

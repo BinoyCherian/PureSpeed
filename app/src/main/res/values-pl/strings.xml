@@ -95,4 +95,9 @@
     <string name="need_location_access">Do pomiaru prędkości potrzebny jest dostęp do lokalizacji</string>
     <string name="language">Język</string>
     <string name="system_default">Język systemu</string>
+    <string name="terms_of_use">Warunki korzystania</string>
+    <string name="terms_gate_title">Warunki i prywatność</string>
+    <string name="terms_gate_body">Dotykając „Akceptuję”, akceptujesz warunki korzystania i potwierdzasz zapoznanie się z polityką prywatności.</string>
+    <string name="terms_accept">Akceptuję</string>
+    <string name="terms_gate_point">Odczyty GPS są szacunkowe. Kieruj się licznikiem pojazdu i ograniczeniami prędkości.</string>
 </resources>

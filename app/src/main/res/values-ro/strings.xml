@@ -94,4 +94,9 @@
     <string name="need_location_access">Accesul la locație este necesar pentru a măsura viteza</string>
     <string name="language">Limbă</string>
     <string name="system_default">Limba sistemului</string>
+    <string name="terms_of_use">Termeni de utilizare</string>
+    <string name="terms_gate_title">Termeni și confidențialitate</string>
+    <string name="terms_gate_body">Atingând „Accept”, accepți termenii de utilizare și iei la cunoștință politica de confidențialitate.</string>
+    <string name="terms_accept">Accept</string>
+    <string name="terms_gate_point">Valorile GPS sunt estimări. Urmează vitezometrul vehiculului și limitele de viteză.</string>
 </resources>

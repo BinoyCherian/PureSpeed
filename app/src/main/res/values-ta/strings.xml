@@ -93,4 +93,9 @@
     <string name="need_location_access">வேகத்தை அளக்க இருப்பிட அனுமதி தேவை</string>
     <string name="language">மொழி</string>
     <string name="system_default">சிஸ்டம் மொழி</string>
+    <string name="terms_of_use">பயன்பாட்டு விதிமுறைகள்</string>
+    <string name="terms_gate_title">விதிமுறைகளும் தனியுரிமையும்</string>
+    <string name="terms_gate_body">“ஏற்கிறேன்” என்பதைத் தட்டுவதன் மூலம், பயன்பாட்டு விதிமுறைகளை ஏற்று, தனியுரிமைக் கொள்கையை அறிந்துகொள்கிறீர்கள்.</string>
+    <string name="terms_accept">ஏற்கிறேன்</string>
+    <string name="terms_gate_point">GPS அளவீடுகள் மதிப்பீடுகளே. வாகனத்தின் வேகமானியையும் வேக வரம்புகளையும் பின்பற்றவும்.</string>
 </resources>

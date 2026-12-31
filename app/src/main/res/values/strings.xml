@@ -93,4 +93,9 @@
     <string name="need_location_access">Location access is required to track speed</string>
     <string name="language">Language</string>
     <string name="system_default">System default</string>
+    <string name="terms_of_use">Terms of Use</string>
+    <string name="terms_gate_title">Terms of Use and privacy</string>
+    <string name="terms_gate_body">By tapping “I accept”, you agree to the Terms of Use and acknowledge the privacy policy.</string>
+    <string name="terms_accept">I accept</string>
+    <string name="terms_gate_point">GPS readings are estimates. Follow your vehicle’s speedometer and speed limits.</string>
 </resources>

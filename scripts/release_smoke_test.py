@@ -172,7 +172,10 @@ def run(apk):
     shell("cmd location set-location-enabled true")
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 0")
-    launch()
+    step("Accept the Terms of Use on first launch")
+    launch("I accept")
+    tap("I accept")
+    wait_for("About")
 
     step("Select MPH, then track a simulated drive")
     tap("KM/H")

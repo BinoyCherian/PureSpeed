@@ -40,6 +40,7 @@ class MainActivityUiTest {
             InstrumentationRegistry.getInstrumentation().targetContext
                 .getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().clear().commit()
+            Terms.accept(InstrumentationRegistry.getInstrumentation().targetContext)
         }
     }
 
