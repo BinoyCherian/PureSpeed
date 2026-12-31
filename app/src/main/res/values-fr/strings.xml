@@ -98,4 +98,5 @@
     <string name="terms_gate_body">En touchant « J’accepte », vous acceptez les conditions d’utilisation et prenez connaissance de la politique de confidentialité.</string>
     <string name="terms_accept">J’accepte</string>
     <string name="terms_gate_point">Les mesures GPS sont des estimations. Fiez-vous à votre compteur et respectez les limitations.</string>
+    <string name="dark_mode">Mode sombre</string>
 </resources>

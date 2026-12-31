@@ -99,4 +99,5 @@
     <string name="terms_gate_body">Atingând „Accept”, accepți termenii de utilizare și iei la cunoștință politica de confidențialitate.</string>
     <string name="terms_accept">Accept</string>
     <string name="terms_gate_point">Valorile GPS sunt estimări. Urmează vitezometrul vehiculului și limitele de viteză.</string>
+    <string name="dark_mode">Mod întunecat</string>
 </resources>

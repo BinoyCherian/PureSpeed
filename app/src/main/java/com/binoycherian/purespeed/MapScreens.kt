@@ -62,10 +62,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 
-private const val STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+private val STYLE_URL get() = "https://tiles.openfreemap.org/styles/" + if (Appearance.dark) "dark" else "positron"
 // Used without a connection: the route is still drawn, on a plain dark background.
-private const val OFFLINE_STYLE =
-    """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#0d1310"}}]}"""
+private val OFFLINE_STYLE get() =
+    """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"${if (Appearance.dark) "#0d1310" else "#e8edea"}"}}]}"""
 
 /** A MapLibre map showing [points]. With [follow] it stays on the newest point; [recentre] shows the whole route. */
 @Composable
@@ -198,7 +198,7 @@ private fun addRouteLayers(style: Style) {
     line("route", Green, 5f)
     line("fast", Amber, 5f)
     dot("start", Night, Green)
-    dot("end", Color.White, Green)
+    dot("end", Ink, Green)
 }
 
 @Composable
@@ -343,7 +343,7 @@ internal fun TripMapScreen(
 
 @Composable
 internal fun StopButton(onStop: () -> Unit, modifier: Modifier) {
-    val ink = Color(0xFFF2F7F4)
+    val ink = Ink
     Button(onClick = onStop, modifier = modifier, shape = RoundedCornerShape(24.dp),
         colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Night)) {
         Box(Modifier.size(18.dp).background(Night, RoundedCornerShape(3.dp)))
@@ -404,7 +404,7 @@ internal fun TripSavedScreen(
 @Composable
 private fun LiveSpeed(speed: String, unit: String, size: TextUnit, modifier: Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(speed, color = Color.White, fontSize = size, lineHeight = size, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(speed, color = Ink, fontSize = size, lineHeight = size, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(unit, color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -413,7 +413,7 @@ private fun LiveSpeed(speed: String, unit: String, size: TextUnit, modifier: Mod
 private fun Figure(label: String, value: String) {
     Column {
         Text(label, color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-        Text(value, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -98,4 +98,5 @@
     <string name="terms_gate_body">Door op ‘Ik ga akkoord’ te tikken, accepteer je de gebruiksvoorwaarden en neem je kennis van het privacybeleid.</string>
     <string name="terms_accept">Ik ga akkoord</string>
     <string name="terms_gate_point">GPS-waarden zijn schattingen. Houd je snelheidsmeter en de snelheidslimieten aan.</string>
+    <string name="dark_mode">Donkere modus</string>
 </resources>

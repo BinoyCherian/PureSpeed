@@ -99,4 +99,5 @@
     <string name="terms_gate_body">Toccando «Accetto», accetti le condizioni d’uso e prendi visione dell’informativa sulla privacy.</string>
     <string name="terms_accept">Accetto</string>
     <string name="terms_gate_point">Le letture GPS sono stime. Fai riferimento al tachimetro e rispetta i limiti.</string>
+    <string name="dark_mode">Modalità scura</string>
 </resources>
