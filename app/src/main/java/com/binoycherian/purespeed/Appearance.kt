@@ -1,5 +1,6 @@
 package com.binoycherian.purespeed
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -21,7 +22,7 @@ internal object Appearance {
     }
 
     /** The screen is built again, so that the map and the dialogs change too. */
-    fun choose(activity: ComponentActivity, dark: Boolean) {
+    fun choose(activity: Activity, dark: Boolean) {
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, dark).apply()
         this.dark = dark
         activity.recreate()
