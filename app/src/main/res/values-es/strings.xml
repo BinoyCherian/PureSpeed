@@ -99,4 +99,5 @@
     <string name="terms_gate_body">Al pulsar «Acepto», aceptas las condiciones de uso y confirmas que conoces la política de privacidad.</string>
     <string name="terms_accept">Acepto</string>
     <string name="terms_gate_point">Las lecturas GPS son estimaciones. Guíate por tu velocímetro y respeta los límites.</string>
+    <string name="dark_mode">Modo oscuro</string>
 </resources>

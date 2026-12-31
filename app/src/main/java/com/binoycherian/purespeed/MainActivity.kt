@@ -52,11 +52,13 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Night = Color(0xFF080C0A)
-internal val Panel = Color(0xFF121A16)
-internal val Green = Color(0xFF69E6A4)
-internal val Muted = Color(0xFF91A198)
-internal val Amber = Color(0xFFE6B45C)
+/** Text on [Night] and [Panel]. */
+internal val Ink get() = if (Appearance.dark) Color.White else Color(0xFF101814)
+internal val Night get() = if (Appearance.dark) Color(0xFF080C0A) else Color(0xFFF3F6F4)
+internal val Panel get() = if (Appearance.dark) Color(0xFF121A16) else Color(0xFFFFFFFF)
+internal val Green get() = if (Appearance.dark) Color(0xFF69E6A4) else Color(0xFF0B7044)
+internal val Muted get() = if (Appearance.dark) Color(0xFF91A198) else Color(0xFF4F5E56)
+internal val Amber get() = if (Appearance.dark) Color(0xFFE6B45C) else Color(0xFF855500)
 
 private enum class Page { SPEEDOMETER, SETTINGS, ABOUT, LOGS, MAP, TRIPS, SAVED_TRIP }
 
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
     ) { tracker.chooseBackgroundRecording(true) }
 
     override fun attachBaseContext(base: Context) {
+        Appearance.load(base)
         super.attachBaseContext(AppLanguage.wrap(base))
     }
 
@@ -111,10 +114,11 @@ class MainActivity : ComponentActivity() {
         if (!tracker.tracking) tracker.wantsTracking = savedInstanceState?.getBoolean(STATE_WANTS_TRACKING) ?: false
         tracker.logEvent("App started; device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android SDK=${android.os.Build.VERSION.SDK_INT}")
         tracker.logEvent("Location permission: fine=${tracker.hasFineLocationPermission()}, coarse=${checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED}")
+        Appearance.applyTo(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
+            MaterialTheme(colorScheme = (if (Appearance.dark) darkColorScheme() else lightColorScheme()).copy(
                 background = Night, surface = Panel, primary = Green,
-                onBackground = Color(0xFFF2F7F4), onSurface = Color(0xFFF2F7F4)
+                onBackground = Ink, onSurface = Ink
             )) {
                 TermsGate {
                     // Keeps a car-mounted speedometer visible while moving or charging.
@@ -321,7 +325,7 @@ private fun SpeedometerScreen(
         ) {
             val about = stringResource(R.string.about)
             Column(modifier = Modifier.clickable(onClick = onOpenAbout).semantics { contentDescription = about }) {
-                Text("PURE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("PURE", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text("SPEED", color = Green, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,7 +334,7 @@ private fun SpeedometerScreen(
                     fontWeight = FontWeight.Bold, maxLines = 1)
                 else {
                 TextButton(onClick = onOpenTrips, modifier = Modifier.heightIn(min = 48.dp).background(Panel, RoundedCornerShape(24.dp))) {
-                    Text(stringResource(R.string.trips), color = Color.White)
+                    Text(stringResource(R.string.trips), color = Ink)
                 }
                 IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp).background(Panel, CircleShape)) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
@@ -350,7 +354,7 @@ private fun SpeedometerScreen(
         // Sized from the screen, not the font setting, so three digits always fit.
         val digitSize = with(LocalDensity.current) { digits.toSp() }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(speed, color = Color.White, fontSize = digitSize, lineHeight = digitSize,
+            Text(speed, color = Ink, fontSize = digitSize, lineHeight = digitSize,
                 fontWeight = FontWeight.Light, textAlign = TextAlign.Center, maxLines = 1)
             Text(unit, color = Green, fontSize = 18.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
@@ -451,7 +455,7 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
-        Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -560,6 +564,8 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                         Column(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel)
                         ) {
+                            DarkModeRow()
+                            AboutDivider()
                             AboutLink(R.drawable.ic_language, stringResource(R.string.language),
                                 detail = language?.let { languageName(it) } ?: stringResource(R.string.system_default),
                                 external = false) { choosingLanguage = true }
@@ -585,6 +591,24 @@ private fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DarkModeRow() {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = Appearance.dark, role = Role.Switch) { on ->
+                context.findActivity()?.let { Appearance.choose(it, on) }
+            }
+            .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(painterResource(R.drawable.ic_theme), contentDescription = null, tint = Green, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.dark_mode), fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Switch(checked = Appearance.dark, onCheckedChange = null)
     }
 }
 
@@ -617,7 +641,7 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text(stringResource(R.string.debug_logs_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(stringResource(R.string.debug_logs_title), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Text(pluralStringResource(R.plurals.log_entries, logs.size, logs.size), color = Muted, fontSize = 12.sp)
                 }
                 Text(stringResource(R.string.back_button), modifier = Modifier.background(Panel, RoundedCornerShape(24.dp))
@@ -638,7 +662,7 @@ private fun DebugLogScreen(logs: List<String>, onBack: () -> Unit, onCopy: () ->
                 .padding(12.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (logs.isEmpty()) Text(stringResource(R.string.no_events), color = Muted, fontSize = 13.sp)
-                else logs.forEach { Text(it, color = Color(0xFFD5E2D9), fontSize = 11.sp, lineHeight = 16.sp) }
+                else logs.forEach { Text(it, color = Ink, fontSize = 11.sp, lineHeight = 16.sp) }
             }
         }
     }

@@ -97,4 +97,5 @@
     <string name="terms_gate_body">「同意する」をタップすると、利用規約に同意し、プライバシーポリシーを確認したことになります。</string>
     <string name="terms_accept">同意する</string>
     <string name="terms_gate_point">GPS の値は推定です。車両の速度計と制限速度に従ってください。</string>
+    <string name="dark_mode">ダークモード</string>
 </resources>

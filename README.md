@@ -4,6 +4,7 @@
 
 ## Features
 
+- Dark (default) or light appearance, switched under About
 - Live GPS speed in **km/h** or **mph**
 - Trip **maximum speed** and **average speed**
 - Trip **distance**

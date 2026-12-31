@@ -98,4 +98,5 @@
     <string name="terms_gate_body">Mit „Ich stimme zu“ akzeptierst du die Nutzungsbedingungen und nimmst die Datenschutzerklärung zur Kenntnis.</string>
     <string name="terms_accept">Ich stimme zu</string>
     <string name="terms_gate_point">GPS-Werte sind Schätzungen. Richte dich nach deinem Tacho und den Tempolimits.</string>
+    <string name="dark_mode">Dunkelmodus</string>
 </resources>

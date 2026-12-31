@@ -98,4 +98,5 @@
     <string name="terms_gate_body">“ഞാൻ അംഗീകരിക്കുന്നു” ടാപ്പ് ചെയ്യുമ്പോൾ നിങ്ങൾ ഉപയോഗ നിബന്ധനകൾ അംഗീകരിക്കുകയും സ്വകാര്യതാ നയം മനസ്സിലാക്കുകയും ചെയ്യുന്നു.</string>
     <string name="terms_accept">ഞാൻ അംഗീകരിക്കുന്നു</string>
     <string name="terms_gate_point">GPS റീഡിംഗുകൾ ഏകദേശമാണ്. വാഹനത്തിന്റെ സ്പീഡോമീറ്ററും വേഗപരിധിയും പാലിക്കുക.</string>
+    <string name="dark_mode">ഡാർക്ക് മോഡ്</string>
 </resources>

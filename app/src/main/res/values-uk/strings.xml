@@ -100,4 +100,5 @@
     <string name="terms_gate_body">Натискаючи «Приймаю», ви погоджуєтеся з умовами користування та ознайомлені з політикою конфіденційності.</string>
     <string name="terms_accept">Приймаю</string>
     <string name="terms_gate_point">Показники GPS приблизні. Орієнтуйтеся на спідометр і дотримуйтеся обмежень швидкості.</string>
+    <string name="dark_mode">Темна тема</string>
 </resources>
