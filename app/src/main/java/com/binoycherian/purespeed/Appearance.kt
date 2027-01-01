@@ -28,10 +28,10 @@ internal object Appearance {
         activity.recreate()
     }
 
-    /** Dark system bar icons and a light window behind the light screens. */
+    /** Draws behind the system bars in both appearances, with icons that show on each. */
     fun applyTo(activity: ComponentActivity) {
-        if (dark) return
-        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+            else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         activity.enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         activity.window.setBackgroundDrawable(ColorDrawable(Night.toArgb()))
     }
