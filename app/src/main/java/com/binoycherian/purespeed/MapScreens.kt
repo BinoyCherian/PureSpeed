@@ -3,6 +3,8 @@ package com.binoycherian.purespeed
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -109,7 +111,22 @@ private fun RouteMap(
                 map?.setStyle(Style.Builder().fromJson(OFFLINE_STYLE)) { loaded -> addRouteLayers(loaded); style = loaded }
             }
         }
+        var disposed = false
+        // The plain offline background is swapped for the real map once there is a connection again.
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val reconnect = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                mapView.post {
+                    val ready = map
+                    if (disposed || !offline || ready == null) return@post
+                    offline = false
+                    ready.setStyle(Style.Builder().fromUri(STYLE_URL)) { loaded -> addRouteLayers(loaded); style = loaded }
+                }
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(reconnect)
         mapView.getMapAsync { ready ->
+            if (disposed) return@getMapAsync
             map = ready
             ready.setMaxZoomPreference(17.5)
             ready.addOnCameraMoveStartedListener { reason ->
@@ -118,6 +135,8 @@ private fun RouteMap(
             ready.setStyle(Style.Builder().fromUri(STYLE_URL)) { loaded -> addRouteLayers(loaded); style = loaded }
         }
         onDispose {
+            disposed = true
+            connectivity.unregisterNetworkCallback(reconnect)
             lifecycle.removeObserver(observer)
             if (resumed) mapView.onPause()
             if (started) mapView.onStop()
